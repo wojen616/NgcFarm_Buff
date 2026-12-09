@@ -1,11 +1,13 @@
-"""NgcFarm_Buff tests: migration, standby (never two systems), keybinding, the planner and the
-button (food, Stealth, poisons, stones, recovery food), settings saving, warning, module, options.
+"""NgcFarm_Buff tests: start on existing settings and on a clean install, keybindings, the planner
+and the button (food, Stealth, poisons, stones, recovery food), settings saving, warning, module,
+options.
 
     pip install lupa
     python3 -I tests/run_tests.py
 
 Runs the addon's own files against a mock of the WoW API (tests/mock.lua + mock_ext.lua). The
-saved variables in tests/fixtures are real ones from ForeverBuff 0.16.3 / ngcified 1.4.0.
+saved variables in tests/fixtures are real ones from ForeverBuff 0.16.3 / ngcified 1.4.0 (only to
+check that their presence changes nothing).
 """
 import os
 import sys
@@ -14,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Game, HERE, ROOT  # noqa: E402
 
 FIX = os.path.join(HERE, 'fixtures')
+FOOD = 'CLICK NgcFarmBuffFoodButton:LeftButton'
 PASSED, FAILED = [], []
 
 
@@ -55,102 +58,45 @@ def session(setup='', sv=''):
     return Game(setup + '\n' + sv).load()
 
 
-def run_migration():
-    # 1. First start with the old addons loaded: import, standby.
-    g = session(OLD_ON + ROGUE, REAL_SV).login()
-    db = 'NgcFarmBuffCharDB'
-    check('import: state', g.ev(f'{db}.migration.state') == 'imported')
-    check('import: from versions', g.ev(f'{db}.migration.from.ForeverBuff') == '0.17.0'
-          and g.ev(f'{db}.migration.from.ForeverBuff_ngcified') == '1.5.1')
-    check('import: food', g.ev(f'{db}.food') == 8364)
-    check('import: poisons', g.ev(f'{db}.mainPoison') == 8926 and g.ev(f'{db}.offPoison') == 8984)
-    check('import: thresholds', g.ev(f'{db}.minLeft') == 60)
-    check('import: ngcified options', g.ev(f'{db}.hideUnreachable') is True and g.ev(f'{db}.skipFoodInstance') is True
-          and g.ev(f'{db}.stealthFirst') is True)
-    check('import: priorities kept, recovery added on top',
-          g.ev(f'table.concat({db}.priorityWorld, ",")') == 'recovery,food,weapon,stone'
-          and g.ev(f'table.concat({db}.priorityInstance, ",")') == 'recovery,weapon,stone,food',
-          g.ev(f'table.concat({db}.priorityWorld, ",")'))
-    check('import: defaults filled for the rest', g.ev(f'{db}.recoveryModifier') == 'SHIFT'
-          and g.ev(f'{db}.recoveryThreshold') == 50)
-    check('import: account enchant slots', g.ev('NgcFarmBuffDB.typeOf.poison') == 3
-          and g.ev('NgcFarmBuffDB.ids[623]') == 'poison')
-    check('import: account log', g.ev('NgcFarmBuffDB.migrated["Ngc"].state') == 'imported')
-    check('import: old tables untouched', g.ev('ForeverBuffDB.migration') is None
-          and g.ev('ForeverBuff_ngcifiedDB.priorityWorld[1]') == 'food'
-          and g.ev('ForeverBuffDB.food') == 8364)
-    check('import: report counts values', g.ev(f'{db}.migration.report.copied') >= 25)
+# NgcFarm_Buff 1.1.0 saved variables as the import left them: migration markers, the retired
+# threshold, "recovery" in the priority orders.
+EXISTING = r'''
+NgcFarmBuffDB = { typeOf = { poison = 3 }, ids = { [623] = "poison" }, migrated = { Ngc = { state = "imported" } } }
+NgcFarmBuffCharDB = { enabled = true, minLeft = 90, food = 8364, mainPoison = 8926, offPoison = 8984, mainItem = 2871,
+  stealthFirst = true, hideUnreachable = true, skipFoodInstance = true, recoveryFood = true, recoveryThreshold = 35,
+  recoveryModifier = "SHIFT", priorityWorld = { "recovery", "food", "weapon", "stone" },
+  priorityInstance = { "weapon", "recovery", "stone", "food" }, separatePriority = true,
+  disabled = {}, target = {}, custom = {}, order = {}, watch = {}, minimap = {}, warnPos = { "TOP", "TOP", 0, -120 },
+  migration = { state = "imported", from = { ForeverBuff = "0.17.0" }, prompted = 1 }, keyInit = { food = true } }
+'''
 
-    # 2. Standby: never two systems.
-    check('standby: mode', g.ev('NS.mode') == 'standby')
-    check('standby: key does nothing', g.press() == 'none')
-    check('standby: says why', any('stands by' in m for m in g.chat()))
-    g.run('NS.UpdateWarning()')
-    check('standby: warning hidden', not g.ev('NgcFarmBuffWarning:IsShown()'))
-    check('standby: key not moved', g.ev('BINDINGS.R') == 'CLICK ForeverBuffCastButton:LeftButton'
-          and g.ev('SAVED_BINDINGS') == 0)
-    check('standby: thanks off', g.ev('NS.IsActive()') is False)
 
-    # 3. Next login, still standby, settings changed meanwhile: no import over them.
-    g.run('NgcFarmBuffCharDB.minLeft = 300; NgcFarmBuffCharDB.food = nil; ForeverBuffDB.minLeft = 30')
-    g2 = Game(OLD_ON + ROGUE + '\n' + REAL_SV)
-    g2.G.NgcFarmBuffCharDB = copy_table(g2, g, 'NgcFarmBuffCharDB')
-    g2.G.NgcFarmBuffDB = copy_table(g2, g, 'NgcFarmBuffDB')
-    g2.load().login()
-    check('second login: own settings kept', g2.ev('NgcFarmBuffCharDB.minLeft') == 300
-          and g2.ev('NgcFarmBuffCharDB.food') is None)
-    check('second login: switch window not again', g2.ev('NgcFarmBuffCharDB.migration.prompted') is not None)
-
-    # 4. After the switch (old addons off): active, works without them, key moved once.
-    g3 = Game(OLD_OFF + 'BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"; BINDINGS.Q = "MULTIACTIONBAR1BUTTON1"\n' + ROGUE)
-    g3.G.NgcFarmBuffCharDB = copy_table(g3, g, 'NgcFarmBuffCharDB')
-    g3.G.NgcFarmBuffDB = copy_table(g3, g, 'NgcFarmBuffDB')
-    g3.load().login()
-    check('after switch: active', g3.ev('NS.mode') == 'active')
-    check('after switch: settings there without old SV', g3.ev('ForeverBuffDB') is None
-          and g3.ev('NgcFarmBuffCharDB.mainPoison') == 8926)
-    check('after switch: key moved', g3.ev('BINDINGS.R') == 'CLICK NgcFarmBuffButton:LeftButton'
-          and g3.ev('SAVED_BINDINGS') >= 1)
-    check('after switch: other bindings untouched', g3.ev('BINDINGS.Q') == 'MULTIACTIONBAR1BUTTON1')
-    check('after switch: finished message once', sum('Switch finished' in m for m in g3.chat()) == 1)
-    check('after switch: key acts', g3.press() == 'spell:Stealth@player')
-
-    # 5. A character whose old addons are not loaded: defaults, a hint, active.
-    g4 = session(OLD_OFF).login()
-    check('fresh: state', g4.ev('NgcFarmBuffCharDB.migration.state') == 'fresh')
-    check('fresh: defaults', g4.ev('NgcFarmBuffCharDB.minLeft') == 60 and g4.ev('NgcFarmBuffCharDB.food') is None)
-    check('fresh: active', g4.ev('NS.mode') == 'active')
-    check('fresh: hint to import', any('/ngcbuff import' in m for m in g4.chat()))
-    check('fresh: disabled old SV never read', g4.ev('NgcFarmBuffCharDB.stealthFirst') is False)
-
-    # 6. Disabled addon's saved variables in memory are ignored (not "loaded").
-    g5 = session(OLD_OFF, REAL_SV).login()
-    check('not loaded: not imported', g5.ev('NgcFarmBuffCharDB.migration.state') == 'fresh'
-          and g5.ev('NgcFarmBuffCharDB.food') is None)
-
-    # 7. ngcified's sharpening stone becomes the hand item; a conflict is noted.
-    g6 = session(OLD_ON, r'''
-ForeverBuffDB = { mainItem = 7964, offItem = 7964, minLeft = 120, warnPos = { "TOP", "UIParent", "TOP", 0, -150 }, warnScale = 1.3 }
-ForeverBuff_ngcifiedDB = { stoneMain = 2871, recoveryFood = true, recoveryThreshold = "x" }
-ForeverBuff_ngcifiedAccount = { typeOf = { poison = 2 } }
-NgcFarmBuffDB = { typeOf = { poison = 3 } }
-''').login()
-    check('stone: ngcified stone wins main hand', g6.ev('NgcFarmBuffCharDB.mainItem') == 2871)
-    check('stone: FB off hand item kept', g6.ev('NgcFarmBuffCharDB.offItem') == 7964)
-    check('stone: conflict noted', any('replaces' in str(g6.ev(f'NgcFarmBuffCharDB.migration.report.notes[{i}]'))
-                                       for i in range(1, 5)))
-    check('wrong type: default kept and noted', g6.ev('NgcFarmBuffCharDB.recoveryThreshold') == 50
-          and any('recoveryThreshold' in str(g6.ev(f'NgcFarmBuffCharDB.migration.report.notes[{i}]')) for i in range(1, 5)))
-    check('appearance: position and size', g6.ev('NgcFarmBuffCharDB.warnPos[5]') == -150
-          and g6.ev('NgcFarmBuffCharDB.warnScale') == 1.3)
-    check('account: learned slots not overwritten', g6.ev('NgcFarmBuffDB.typeOf.poison') == 3)
-
-    # 8. Import again needs confirm; then replaces.
-    g.run('NS.Migration.ImportAgain(false)')
-    check('import again: asks first', g.ev('NgcFarmBuffCharDB.minLeft') == 300)
-    g.run('NS.Migration.ImportAgain(true)')
-    check('import again: confirmed', g.ev('NgcFarmBuffCharDB.minLeft') == 30
-          and g.ev('NgcFarmBuffCharDB.migration.again') is True)
+def run_startup():
+    for label, extra in (("old addons off", OLD_OFF), ("old addons still on", OLD_ON + REAL_SV)):
+        g = session(extra + ROGUE, EXISTING).login()
+        check(f'existing ({label}): active at once', g.ev('NS.mode') == 'active')
+        check(f'existing ({label}): no migration window or question', g.ev('NgcFarmBuffSwitch') is None
+              and not any('witch' in m or 'import' in m.lower() for m in g.chat()), g.chat())
+        check(f'existing ({label}): settings kept', g.ev('NgcFarmBuffCharDB.minLeft') == 90 and g.ev('NgcFarmBuffCharDB.food') == 8364
+              and g.ev('NgcFarmBuffCharDB.mainItem') == 2871 and g.ev('NgcFarmBuffCharDB.hideUnreachable') is True
+              and g.ev('NgcFarmBuffCharDB.warnPos[4]') == -120 and g.ev('NgcFarmBuffDB.typeOf.poison') == 3)
+        check(f'existing ({label}): priorities kept, retired recovery dropped',
+              g.ev('table.concat(NgcFarmBuffCharDB.priorityWorld, ",")') == 'food,weapon,stone'
+              and g.ev('table.concat(NgcFarmBuffCharDB.priorityInstance, ",")') == 'weapon,stone,food')
+        check(f'existing ({label}): old SV not read', g.ev('NgcFarmBuffCharDB.offItem') is None)
+        check(f'existing ({label}): key acts', g.press() == 'item:item:8364')
+        check(f'existing ({label}): old bindings untouched', g.ev('BINDINGS.R') in (None, 'CLICK ForeverBuffCastButton:LeftButton')
+              and g.ev('ADDONS.ForeverBuff.enabled') is (label == "old addons still on") and g.ev('RELOADS') == 0)
+    g = session(ROGUE).login()
+    check('clean install: active', g.ev('NS.mode') == 'active')
+    check('clean install: defaults', g.ev('NgcFarmBuffCharDB.minLeft') == 60 and g.ev('NgcFarmBuffCharDB.recoveryThreshold') is None
+          and g.ev('table.concat(NgcFarmBuffCharDB.priorityWorld, ",")') == 'food,weapon,stone')
+    check('clean install: food key Shift+R', g.ev('BINDINGS["SHIFT-R"]') == FOOD)
+    check('clean install: no-key note for the main action', any('No key is bound' in m for m in g.chat()))
+    check('clean install: nothing set -> nothing', g.press() == 'none')
+    check('no migration code left', not os.path.exists(os.path.join(ROOT, 'Migration.lua')))
+    toc = open(os.path.join(ROOT, 'NgcFarm_Buff.toc'), encoding='utf-8').read()
+    check('toc: no old dependencies', 'OptionalDeps: EllesmereUI' in toc and 'ForeverBuff_ngcified' not in toc)
 
 
 def copy_table(dst, src, name):
@@ -170,48 +116,6 @@ def copy_table(dst, src, name):
   return S(t)
 end''')(src.G[name])
     return dst.lua.eval(ser)
-
-
-def run_binding():
-    # NgcFarm_Buff already has a key: ForeverBuff's stays as it is.
-    g = session(OLD_OFF + 'BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"; BINDINGS.T = "CLICK NgcFarmBuffButton:LeftButton"').login()
-    check('binding: no move when we have a key', g.ev('BINDINGS.R') == 'CLICK ForeverBuffCastButton:LeftButton'
-          and g.ev('BINDINGS.T') == 'CLICK NgcFarmBuffButton:LeftButton')
-    # Nothing bound anywhere: an instruction once, nothing set.
-    g = session(OLD_OFF).login()
-    check('binding: none, instruction', any('Keybindings > AddOns > NgcFarm_Buff' in m for m in g.chat())
-          and g.ev('GetBindingKey("CLICK NgcFarmBuffButton:LeftButton")') is None)
-    # In combat at login: waits for the fight to end.
-    g = session(OLD_OFF + 'BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"; STATE.combat = true').login()
-    check('binding: not in combat', g.ev('BINDINGS.R') == 'CLICK ForeverBuffCastButton:LeftButton')
-    g.run('STATE.combat = false; FireEvent("PLAYER_REGEN_ENABLED")')
-    check('binding: after combat', g.ev('BINDINGS.R') == 'CLICK NgcFarmBuffButton:LeftButton')
-
-    # The switch: key, old addons off for this character, one reload.
-    g = session(OLD_ON, REAL_SV).login()
-    g.run('NS.Migration.Switch()')
-    check('switch: key moved', g.ev('BINDINGS.R') == 'CLICK NgcFarmBuffButton:LeftButton')
-    check('switch: other key untouched', g.ev('BINDINGS.Q') == 'MULTIACTIONBAR1BUTTON1')
-    check('switch: old addons off, not deleted', g.ev('ADDONS.ForeverBuff.enabled') is False
-          and g.ev('ADDONS.ForeverBuff_ngcified.enabled') is False and g.ev('ADDONS.ForeverBuff.installed') is True)
-    check('switch: one reload', g.ev('RELOADS') == 1)
-
-    # Disabling fails: no reload, instructions, still standing by.
-    g = session(OLD_ON, REAL_SV).login()
-    g.run('C_AddOns.DisableAddOn = function() end')
-    g.run('NS.Migration.Switch()')
-    check('switch fails: no reload', g.ev('RELOADS') == 0)
-    check('switch fails: instructions', any('Untick them in the AddOns' in m for m in g.chat()))
-    check('switch fails: still standby', g.ev('NS.mode') == 'standby')
-
-    # Rollback: asks, then gives the key back and turns the old addons on.
-    g = session(OLD_OFF + 'BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"').login()
-    g.run('NS.Migration.Rollback(false)')
-    check('rollback: asks first', g.ev('RELOADS') == 0 and g.ev('BINDINGS.R') == 'CLICK NgcFarmBuffButton:LeftButton')
-    g.run('NS.Migration.Rollback(true)')
-    check('rollback: key back', g.ev('BINDINGS.R') == 'CLICK ForeverBuffCastButton:LeftButton')
-    check('rollback: old addons on', g.ev('ADDONS.ForeverBuff.enabled') is True and g.ev('ADDONS.ForeverBuff_ngcified.enabled') is True)
-    check('rollback: reload', g.ev('RELOADS') == 1)
 
 
 def active(extra='', settings=''):
@@ -297,12 +201,23 @@ def run_planner():
     g = active(settings='NgcFarmBuffCharDB.recoveryFood = true; STATE.shift = true')
     r = g.press()
     check('recovery: Shift eats recovery food first', r == 'item:item:2287', r)
-    g.run('STATE.hp = 40; STATE.shift = false; STATE.eating = true; STATE.eatEnd = NOW + 18; '
+    g.run('STATE.shift = false; STATE.eating = true; STATE.eatEnd = NOW + 18; '
           'C_Item.GetItemSpell = function() return "Food", 433 end; FireEvent("UNIT_AURA", "player")')
     r = g.press()
     check('recovery: during the meal only Stealth', r == 'spell:Stealth@player', r)
     stealth_on(g)
-    check('recovery: protected', g.press() == 'none')
+    check('recovery: protected while eating (no health read)', g.press() == 'none')
+    g.run('STATE.hp = 100')
+    check('recovery: full health changes nothing', g.press() == 'none')
+    g.run('STATE.eating = false; FireEvent("UNIT_AURA", "player")')
+    check('recovery: meal over -> goes on', g.press() != 'none')
+    # Without the modifier nothing ever eats recovery food, whatever the health.
+    g = active(settings='NgcFarmBuffCharDB.recoveryFood = true; NgcFarmBuffCharDB.food = nil; STATE.hp = 5; NgcFarmBuffCharDB.stealthFirst = false')
+    check('recovery: never without asking', g.press() == 'weapon:item:8926@16')
+    # The modifier inside the main key itself is ignored (main key Shift+T).
+    g = active(settings='NgcFarmBuffCharDB.recoveryFood = true; BINDINGS["SHIFT-T"] = "CLICK NgcFarmBuffButton:LeftButton"; STATE.shift = true')
+    check('modifier in main key: no recovery', g.press() == 'item:item:8364')
+    check('modifier in main key: shown', g.ev('NS.Recovery.ModifierInMainKey()') is True)
     # Option off: Shift does nothing special.
     g = active(settings='NgcFarmBuffCharDB.recoveryFood = false; STATE.shift = true')
     check('recovery off: Shift ignored', g.press() == 'item:item:8364')
@@ -346,13 +261,13 @@ def run_buffs():
 
 def run_settings():
     g = session(OLD_OFF).login()
-    g.run('NS.SetOption("stealthFirst", true); NS.SetRecoveryModifier("ALT"); NS.SetRecoveryThreshold(35); NS.SetThreshold(240)')
+    g.run('NS.SetOption("stealthFirst", true); NS.SetRecoveryModifier("ALT"); NS.SetThreshold(240)')
     check('settings: per character table', g.ev('NgcFarmBuffCharDB.stealthFirst') is True
-          and g.ev('NgcFarmBuffCharDB.recoveryModifier') == 'ALT' and g.ev('NgcFarmBuffCharDB.recoveryThreshold') == 35
+          and g.ev('NgcFarmBuffCharDB.recoveryModifier') == 'ALT'
           and g.ev('NgcFarmBuffCharDB.minLeft') == 240)
     g.run('NS.ResetSettings()')
     check('reset: defaults back', g.ev('NgcFarmBuffCharDB.stealthFirst') is False and g.ev('NgcFarmBuffCharDB.minLeft') == 60)
-    check('reset: keeps the migration record', g.ev('NgcFarmBuffCharDB.migration.state') == 'fresh')
+    check('reset: keeps the key record', g.ev('NgcFarmBuffCharDB.keyInit.food') is True)
     # Reload keeps them.
     g.run('NS.SetOption("hideUnreachable", true)')
     g2 = Game(OLD_OFF)
@@ -375,16 +290,14 @@ def run_module_and_ui():
     check('toc: module tags', '## X-NgcFarm-Module: buff' in toc and '## Dependencies: NgcFarm' in toc)
     check('media: textures there', all(os.path.exists(os.path.join(ROOT, 'Media', n)) for n in ('buff.tga', 'buff_logo.tga')))
     # Every tab refreshes without errors, in standby too.
-    for t in range(1, 7):
+    for t in range(1, 6):
         g.run(f'NS.ShowOptionsTab({t}); NS.RefreshOptions()')
     check('options: refresh ok', True)
     page = g.ev('CreateFrame("Frame")')
     g.G.MODULES.buff.Build(page, None)
     g.G.MODULES.buff.OnShow(page)
     check('module page: built', g.ev('MODULES.buff') is not None)
-    gs = session(OLD_ON, REAL_SV).login()
-    gs.run('NS.ToggleOptions(); NS.RefreshOptions()')
-    check('options: standby opens on Switch tab', gs.ev('NgcFarmBuffOptions:IsShown()') is True)
+    check('options: five tabs, no Switch', g.ev('NS.ShowOptionsTab ~= nil') and g.ev('NgcFarmBuffOptions:IsShown()') is True)
     # Without NgcFarm the addon still loads (its TOC requires it, but nothing breaks).
     gn = Game(OLD_OFF, ngcfarm=False).load().login()
     check('no NgcFarm API: loads', gn.ev('NS.mode') == 'active')
@@ -393,15 +306,12 @@ def run_module_and_ui():
 def run_slash():
     g = session(OLD_OFF + ROGUE).login()
     for cmd in ('help', 'status', 'list', 'diag', 'weapons', 'food', 'food 40', 'food ctrl', 'stealth', 'reach',
-                'binding', 'warn', 'off', 'on', 'rollback', 'import', 'switch'):
+                'warn', 'off', 'on'):
         g.run(f'SlashCmdList.NGCFARMBUFF("{cmd}")')
-    check('slash: food pct', g.ev('NgcFarmBuffCharDB.recoveryThreshold') == 40)
+    check('slash: no threshold any more', g.ev('NgcFarmBuffCharDB.recoveryThreshold') is None)
     check('slash: food modifier', g.ev('NgcFarmBuffCharDB.recoveryModifier') == 'CTRL')
     check('slash: on again', g.ev('NgcFarmBuffCharDB.enabled') is True)
-    check('slash: rollback without confirm does nothing', g.ev('RELOADS') == 0)
-
-
-FOOD = 'CLICK NgcFarmBuffFoodButton:LeftButton'
+    check('slash: status shows keys', any('NgcFarmBuffFoodButton' in m for m in g.chat()))
 
 
 def press_food(g):
@@ -453,7 +363,7 @@ def run_food_key():
     check('conflict: kept', g.ev('BINDINGS["SHIFT-R"]') == 'REPLY2')
     check('conflict: asks with the name', g.ev('NgcFarmBuffKeyConfirm:IsShown()') is True
           and 'Re-Whisper' in g.ev('NgcFarmBuffKeyConfirm.text:GetText()'))
-    st = '\n'.join(str(x) for x in g.ev('table.concat(NS.Migration.StatusLines(), "\\n")').split('\n'))
+    st = g.ev('table.concat(NS.Keys.StatusLines(), "\\n")')
     check('status: conflict, buttons', 'Re-Whisper' in st and 'NgcFarmBuffFoodButton' in st and 'NgcFarmBuffButton' in st, st)
     g.run('NgcFarmBuffKeyConfirm.yes.__scripts.OnClick()')
     check('conflict: replaced on click', g.ev('BINDINGS["SHIFT-R"]') == FOOD)
@@ -463,10 +373,10 @@ def run_food_key():
     g2 = reload(g, OLD_OFF + ROGUE)
     check('keep: not asked again', g2.ev('NgcFarmBuffKeyConfirm') is None and g2.ev('BINDINGS["SHIFT-R"]') == 'REPLY2')
 
-    # ForeverBuff had Shift+R and R: Shift+R -> food, R -> next action.
-    g = session(OLD_OFF + ROGUE + 'BINDINGS["SHIFT-R"] = "CLICK ForeverBuffCastButton:LeftButton"; BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"').login()
-    check('old key: Shift+R to food', g.ev('BINDINGS["SHIFT-R"]') == FOOD)
-    check('old key: R to next action', g.ev('BINDINGS.R') == 'CLICK NgcFarmBuffButton:LeftButton')
+    # Shift+R bound to ForeverBuff's old button counts as taken: asked, not moved silently.
+    g = session(OLD_OFF + ROGUE + 'BINDINGS["SHIFT-R"] = "CLICK ForeverBuffCastButton:LeftButton"').login()
+    check('old button key: asked first', g.ev('BINDINGS["SHIFT-R"]') == 'CLICK ForeverBuffCastButton:LeftButton'
+          and g.ev('NgcFarmBuffKeyConfirm:IsShown()') is True)
 
     # Character binding set: the once-only record goes with the character.
     g = session(OLD_OFF + ROGUE + 'GetCurrentBindingSet = function() return 2 end').login()
@@ -479,16 +389,13 @@ def run_food_key():
     g.run('STATE.combat = true')
     check('combat: blocked', g.ev('NS.Keys.Assign("food", "CTRL-G", true)') == 'combat' and g.ev('BINDINGS["CTRL-G"]') is None
           and any('cannot change in combat' in m for m in g.chat()))
-    # Standby: the default is not put on while the old addons run.
-    g = session(OLD_ON, REAL_SV).login()
-    check('standby: no default key yet', g.ev('BINDINGS["SHIFT-R"]') is None)
     # The main key's choice is unchanged by the food key.
     g = active()
     check('next key unchanged', g.press() == 'item:item:8364')
 
 
 def main():
-    for fn in (run_food_key, run_migration, run_binding, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

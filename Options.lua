@@ -1,7 +1,7 @@
 local ADDON, ns = ...
 -- NgcFarm_Buff: the settings window. Built from ForeverBuff 0.17.0 by FeuerRabe (Options.lua, MIT
 -- License: see LICENSE) - Buffs, Reminder and General keep its layout - and the /fbngc panel of
--- ForeverBuff_ngcified 1.5.1, which becomes the Items, Priority and Switch tabs.
+-- ForeverBuff_ngcified 1.5.1, which becomes the Items and Priority tabs.
 --
 -- No secure frame in here, so it opens, closes and takes changes in combat too. Changes only touch
 -- ns.db and ns.active, and the button reads both fresh on every press.
@@ -104,7 +104,7 @@ end
 --  Tabs
 -------------------------------------------------------------------------------
 
-local TABS = { "Buffs", "Reminder", "General", "Items", "Priority", "Switch" }
+local TABS = { "Buffs", "Reminder", "General", "Items", "Priority" }
 local pages, tabs = {}, {}
 
 local function ShowTab(n)
@@ -127,7 +127,7 @@ for i, name in ipairs(TABS) do
 	tab:SetScript("OnClick", function() ShowTab(i) end)
 	tabs[i] = tab
 end
-local buffsPage, reminderPage, generalPage, itemsPage, priorityPage, switchPage = unpack(pages)
+local buffsPage, reminderPage, generalPage, itemsPage, priorityPage = unpack(pages)
 ShowTab(1)
 
 -------------------------------------------------------------------------------
@@ -250,7 +250,7 @@ local keyInfo = KeyRow("food", KeyRow("next", keyHeader))
 
 local reset = Button(generalPage, "Reset", 110, function() ns.ResetSettings() end)
 reset:SetPoint("BOTTOMLEFT", 20, 18)
-Tip(reset, "Reset", { "All settings of this character back to defaults. The import from ForeverBuff is not run again." })
+Tip(reset, "Reset", { "All settings of this character back to defaults. Key bindings stay as they are." })
 
 -------------------------------------------------------------------------------
 --  Reminder
@@ -340,26 +340,13 @@ local foodLabel = ItemRow("Buff food", nil, "food",
 	} end, true)
 
 local RECOVERY_TIP = {
-	{ "Works through the NgcFarm_Buff key, out of combat and standing still. Losing health alone never does anything: the game allows eating only on a keypress.", 0.7 },
-	"Threshold: a meal starts when your health is BELOW the threshold. It only starts the meal; it does not end it.",
-	"WoW Forever hides your health from addons (a secret value, also out of combat), so there the threshold cannot work. Hold the \"Eat now\" modifier (default Shift) while pressing the key: that press eats the best recovery food, before anything else. With no binding of its own on Shift+key, WoW runs the key's normal binding.",
+	"Eaten only when you ask: the \"NgcFarm Buff \226\128\148 food\" key (default Shift+R), or the \"Eat now\" modifier held with the main key. That press eats the best recovery food, before anything else. Out of combat and standing still.",
+	{ "There is no health threshold: WoW Forever hides your health from addons.", 0.7 },
 	"Food: the best plain food in your bags that only regenerates health (health and mana counts too), read from the game's own item text \"Restores X health over Y sec\". Best = most health per second, then most in total. Left out: buff food, mana-only drinks, potions, bandages, food above your level and any item whose text is not known. /ngcbuff food lists what it sees.",
-	"Protection: while that meal runs and health is not full (or unknown), presses never eat again and never cast a buff or apply a poison or weapon item; with the Stealth option on, one press casts Stealth. Interrupted: the next press looks afresh.",
+	"Protection: while that meal runs, presses never eat again and never cast a buff or apply a poison or weapon item; with the Stealth option on, one press casts Stealth. When the meal ends or is interrupted, the next press goes on.",
 }
-local recovery = Check(itemsPage, "Eat recovery food at low health", function(on) ns.SetOption("recoveryFood", on) end, RECOVERY_TIP)
+local recovery = Check(itemsPage, "Recovery food (food key or Eat now modifier)", function(on) ns.SetOption("recoveryFood", on) end, RECOVERY_TIP)
 recovery:SetPoint("TOPLEFT", foodLabel, "BOTTOMLEFT", -4, -14)
-
-local thresholdLabel = Label(itemsPage, "Threshold", "GameFontHighlightSmall")
-thresholdLabel:SetPoint("LEFT", recovery, "LEFT", 270, 0)
-local thresholdMinus = Button(itemsPage, "-", 22, function() ns.SetRecoveryThreshold(ns.Recovery.Threshold() - ns.Recovery.STEP) end)
-thresholdMinus:SetPoint("LEFT", thresholdLabel, "RIGHT", 6, 0)
-local thresholdValue = Label(itemsPage, "")
-thresholdValue:SetPoint("LEFT", thresholdMinus, "RIGHT", 2, 0)
-thresholdValue:SetWidth(36)
-local thresholdPlus = Button(itemsPage, "+", 22, function() ns.SetRecoveryThreshold(ns.Recovery.Threshold() + ns.Recovery.STEP) end)
-thresholdPlus:SetPoint("LEFT", thresholdValue, "RIGHT", 2, 0)
-Tip(thresholdMinus, "Health threshold", RECOVERY_TIP)
-Tip(thresholdPlus, "Health threshold", RECOVERY_TIP)
 
 local modLabel = Label(itemsPage, "Eat now: hold", "GameFontHighlightSmall")
 modLabel:SetPoint("TOPLEFT", recovery, "BOTTOMLEFT", 28, -8)
@@ -374,7 +361,7 @@ local modButton = Button(itemsPage, "Shift", 70, function(self)
 end)
 modButton:SetPoint("LEFT", modLabel, "RIGHT", 6, 0)
 Tip(modButton, "Eat now", RECOVERY_TIP)
-Label(itemsPage, "with the NgcFarm_Buff key", "GameFontHighlightSmall"):SetPoint("LEFT", modButton, "RIGHT", 6, 0)
+Label(itemsPage, "with the main key", "GameFontHighlightSmall"):SetPoint("LEFT", modButton, "RIGHT", 6, 0)
 
 local recoveryInfo = Label(itemsPage, "", "GameFontDisableSmall")
 recoveryInfo:SetPoint("TOPLEFT", modLabel, "BOTTOMLEFT", 0, -8)
@@ -417,7 +404,7 @@ prioHeader:SetPoint("TOPLEFT", 20, -6)
 local prioNow = Label(priorityPage, "", "GameFontDisableSmall")
 prioNow:SetPoint("LEFT", prioHeader, "RIGHT", 10, 0)
 local prioHint = Label(priorityPage, "When several are lacking, the upper one comes first. Ordinary buffs (Buffs tab, in their own "
-	.. "order) come before all of them; Recovery food at the top comes before them too. A lower place does not switch "
+	.. "order) come before all of them; recovery food asked for comes first of all. A lower place does not switch "
 	.. "anything off.", "GameFontDisableSmall")
 prioHint:SetPoint("TOPLEFT", prioHeader, "BOTTOMLEFT", 0, -4)
 prioHint:SetPoint("RIGHT", -20, 0)
@@ -462,35 +449,10 @@ local skipFood = Check(priorityPage, "Skip buff food in dungeons and raids", fun
 })
 skipFood:SetPoint("TOPLEFT", separate, "BOTTOMLEFT", 0, -2)
 
--------------------------------------------------------------------------------
---  Switch: from ForeverBuff, keybinding
--------------------------------------------------------------------------------
-
-local switchText = Label(switchPage, "", "GameFontHighlight")
-switchText:SetPoint("TOPLEFT", 20, -8)
-switchText:SetPoint("RIGHT", -20, 0)
-switchText:SetJustifyH("LEFT")
-switchText:SetSpacing(3)
-
-local switchNow = Button(switchPage, "Switch now (reload)", 180, function() ns.Migration.Switch() end)
-switchNow:SetPoint("TOPLEFT", switchText, "BOTTOMLEFT", 0, -16)
-Tip(switchNow, "Switch now", {
-	"Moves the key bound to ForeverBuff to NgcFarm_Buff (only when NgcFarm_Buff has none), turns ForeverBuff and ForeverBuff_ngcified off for this character and reloads.",
-	{ "Nothing is deleted; their settings stay as they are. Other characters switch at their own first login.", 0.7 },
-})
-local moveKey = Button(switchPage, "Move ForeverBuff's key", 180, function() ns.Migration.MoveBinding(true); ns.RefreshOptions() end)
-moveKey:SetPoint("LEFT", switchNow, "RIGHT", 10, 0)
-Tip(moveKey, "Move the key", { "Only a key bound to ForeverBuff's button, and only when NgcFarm_Buff has no key yet. No other binding changes." })
-local importAgain = Button(switchPage, "Import again", 180, function() ns.Migration.ImportAgain(false) end)
-importAgain:SetPoint("TOPLEFT", switchNow, "BOTTOMLEFT", 0, -10)
-Tip(importAgain, "Import again", { "Replaces this character's settings with ForeverBuff's and ngcified's (only while they are loaded). Asks for /ngcbuff import confirm." })
-local rollback = Button(switchPage, "Back to ForeverBuff", 180, function() ns.Migration.Rollback(false) end)
-rollback:SetPoint("LEFT", importAgain, "RIGHT", 10, 0)
-Tip(rollback, "Back to ForeverBuff", { "Gives the key back to ForeverBuff and turns the old addons on for this character. Asks for /ngcbuff rollback confirm." })
-
-local credits = Label(switchPage, "NgcFarm_Buff contains code from ForeverBuff by FeuerRabe (MIT License) and from the "
+-- Authorship of the code this window was built from.
+local credits = Label(generalPage, "NgcFarm_Buff contains code from ForeverBuff by FeuerRabe (MIT License) and from the "
 	.. "local ForeverBuff_ngcified extension. See LICENSE in the addon folder.", "GameFontDisableSmall")
-credits:SetPoint("BOTTOMLEFT", 20, 20)
+credits:SetPoint("BOTTOMLEFT", 140, 18)
 credits:SetPoint("RIGHT", -20, 0)
 credits:SetJustifyH("LEFT")
 
@@ -651,14 +613,7 @@ end
 local function Refresh()
 	if not f:IsShown() or not ns.db then return end
 	local db = ns.db
-	local M = ns.Migration
-	if ns.IsActive() then
-		modeText:SetText("|cff40ff40Active|r")
-	elseif ns.mode == "standby" then
-		modeText:SetText("|cffffc040Standing by: ForeverBuff is still on (Switch tab)|r")
-	else
-		modeText:SetText("")
-	end
+	modeText:SetText(db.enabled and "|cff40ff40On|r" or "|cffff6040Off|r")
 
 	enabled:SetChecked(db.enabled)
 	buffTarget:SetChecked(db.buffTarget)
@@ -669,7 +624,6 @@ local function Refresh()
 	local sid = ns.Stealth.KnownSpell()
 	stealthKnown:SetText(sid and ("This character uses " .. (C_Spell.GetSpellName(sid) or sid) .. ".")
 		or "This character knows no Stealth: the option changes nothing here.")
-	local keys = M.Keys(ns.BINDING)
 	for id, row in pairs(keyRows) do
 		local text = ns.Keys.KeysText(id)
 		row.value:SetText(text and ("|cffffd100" .. text .. "|r") or "|cff909090not bound|r")
@@ -690,19 +644,14 @@ local function Refresh()
 	for _, region in ipairs({ mainPoisonLabel, mainPoison, offPoisonLabel, offPoison }) do region:SetShown(isRogue and true or false) end
 	local R = ns.Recovery
 	recovery:SetChecked(db.recoveryFood)
-	local th = R.Threshold()
-	thresholdValue:SetText(th .. "%")
-	thresholdMinus:SetEnabled(th > R.MIN_THRESHOLD)
-	thresholdPlus:SetEnabled(th < R.MAX_THRESHOLD)
 	local mod = R.Modifier()
 	modButton:SetText(R.MODIFIER_LABEL[mod])
 	local best = R.Best()
 	local food = best and string.format("It eats: %s (%d health over %s s, %.1f/s).",
 		C_Item.GetItemNameByID(best.id) or best.id, best.health, tostring(best.seconds), best.rate)
-		or "No suitable recovery food in your bags: the keybind goes on with the next action."
-	if not R.HealthKnown() then
-		food = "|cffffc040The game hides your health from addons here: the threshold cannot work"
-			.. (mod == "NONE" and "; set an Eat now modifier.|r " or ", use " .. R.MODIFIER_LABEL[mod] .. ".|r ") .. food
+		or "No suitable recovery food in your bags."
+	if R.ModifierInMainKey(mod) then
+		food = "|cffffc040" .. R.MODIFIER_LABEL[mod] .. " is part of the main key, so it does not mean Eat now there; use the food key or another modifier.|r " .. food
 	end
 	recoveryInfo:SetText(food)
 	if Wp.noStack then
@@ -733,12 +682,6 @@ local function Refresh()
 	end
 	prioNow:SetText(P.InInstance() and "you are in a dungeon or raid" or "you are outside dungeons and raids")
 
-	switchText:SetText(table.concat(M.StatusLines(), "\n"))
-	switchNow:SetEnabled(M.OldLoaded())
-	importAgain:SetEnabled(M.OldLoaded())
-	moveKey:SetEnabled(#M.Keys(M.OLD_BINDING) > 0 and #keys == 0)
-	rollback:SetEnabled(M.Installed("ForeverBuff") and not M.OldLoaded())
-
 	RefreshRows()
 end
 
@@ -759,7 +702,7 @@ function ns.ToggleOptions(tab)
 		f:Hide()
 		return
 	end
-	if tab then ShowTab(tab) elseif ns.mode == "standby" then ShowTab(6) end
+	if tab then ShowTab(tab) end
 	f:Show()
 	Refresh()
 end

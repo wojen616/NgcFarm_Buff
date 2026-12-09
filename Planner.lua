@@ -6,11 +6,10 @@ local ADDON, ns = ...
 --
 -- Order (replaces ForeverBuff's fixed "spells, weapon items, food" and ngcified's correction of
 -- it after the fact):
---   1. ordinary buffs (ForeverBuff's list and order; group versions; target option),
---      unless recovery food is due and at the top of the priority (or asked for with the
---      modifier): then the meal comes first;
+--   0. recovery food, only when asked for with the "Eat now" modifier (Recovery.lua; the food
+--      key has its own button);
+--   1. ordinary buffs (ForeverBuff's list and order; group versions; target option);
 --   2. then the categories in the priority order of the context (outside / in dungeons):
---        recovery  recovery food (Recovery.lua)
 --        food      buff food, unless skipped in dungeons and raids
 --        weapon    a shaman's weapon imbue, then the poison per hand (main hand first)
 --        stone     the weapon item per hand: stone, weightstone, oil, lure
@@ -60,18 +59,13 @@ function P.Next()
 	local Pr = ns.Priority
 	local order = Pr.Order(Pr.Context())
 	local rec = ns.Recovery.Due()
-	local recovery = rec and { kind = "recovery", category = "recovery", item = rec.id, forced = rec.forced } or nil
-	if recovery and rec.forced then return recovery end   -- asked for with the modifier: before everything
-	if not (recovery and order[1] == "recovery") then
-		local buff = BuffAction()
-		if buff then return buff end
-	end
+	if rec then return { kind = "recovery", category = "recovery", item = rec.id, forced = true } end
+	local buff = BuffAction()
+	if buff then return buff end
 	local skipped = false
 	for _, c in ipairs(order) do
 		local a
-		if c == "recovery" then
-			a = recovery
-		elseif c == "food" then
+		if c == "food" then
 			a = FoodAction(minLeft)
 			if a and Pr.SkipFood() then a, skipped = nil, true end
 		elseif c == "weapon" then
@@ -81,9 +75,6 @@ function P.Next()
 		end
 		if a then return a end
 	end
-	-- Recovery food was at the top: the ordinary buffs come after it.
-	local buff = BuffAction()
-	if buff then return buff end
 	return nil, skipped and "skipped" or nil
 end
 
@@ -181,7 +172,6 @@ function P.Lacking()
 				if item then list[#list + 1] = { e = { item = item }, left = left, slot = hand, category = "stone" } end
 			end
 		end
-		-- "recovery" is never warned about: low health is visible, and on Forever it is hidden from addons.
 	end
 	return list
 end

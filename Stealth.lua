@@ -17,15 +17,13 @@ local ADDON, ns = ...
 -- ends:
 --   recovery food  started by a press with recovery food (Recovery.lua), or
 --                  its eating aura is that of a recovery food in the bags.
---                  Protected while health is below 100 %: the threshold starts
---                  a meal, it never ends one. Well Fed plays no part. At full
---                  health the next press goes on.
+--                  Protected for as long as the eating aura is there (health
+--                  is never read). Well Fed plays no part. Standing up ends
+--                  the meal, and the next press goes on.
 --   buff food      everything else (the buff food). Protected while
 --                  the food's buff is not on yet (S.FoodBuffOk: Well Fed
 --                  missing or due for renewing); once it is on, the next press
---                  goes on, as in 1.4.0. With the recovery option on, a buff
---                  meal that began below the recovery threshold is also kept
---                  until full health: it regenerates as well.
+--                  goes on, as in 1.4.0.
 -- A protected meal:
 --   not stealthed -> the press casts Stealth only
 --   stealthed     -> the press does nothing; the meal and Stealth go on
@@ -185,10 +183,9 @@ function S.EatingAura()
 	end
 end
 
--- What this eating aura is for: { buff = waits for Well Fed, heal = waits
--- for full health, kind = "recovery" | "buff" }. Decided at the first press
--- or aura change that sees it and kept until it ends, so health rising above
--- the threshold during the meal changes nothing.
+-- What this eating aura is for: { buff = waits for Well Fed, heal = protected
+-- until the aura ends, kind = "recovery" | "buff" }. Decided at the first press
+-- or aura change that sees it and kept until it ends.
 function S.MealKind(eating)
 	if meal and meal.spellId == eating.spellId and meal.expirationTime == eating.expirationTime then
 		return meal
@@ -200,7 +197,7 @@ function S.MealKind(eating)
 		spellId = eating.spellId, expirationTime = eating.expirationTime,
 		kind = recovery and "recovery" or "buff",
 		buff = not recovery,
-		heal = recovery or (on and R.Below()) or false,
+		heal = recovery,
 	}
 	recoveryUsed = nil
 	return meal
@@ -209,7 +206,8 @@ end
 -- Whether the meal running now is protected, and its kind.
 function S.MealProtected(eating)
 	local m = S.MealKind(eating)
-	local protected = (m.heal and not ns.Recovery.Full()) or (m.buff and not S.FoodBuffOk())
+	-- A recovery meal is protected while it runs (the aura is there); health is never read.
+	local protected = m.heal or (m.buff and not S.FoodBuffOk())
 	return protected and true or false, m.kind
 end
 
@@ -258,8 +256,8 @@ function S.BeforeChoice()
 	local eating = S.EatingAura()
 	if eating then
 		foodUsedAt = nil
-		-- Recovery meal at full health, or buff meal with its buff on: the
-		-- rest of the meal is not needed, the press goes on.
+		-- Buff meal with its buff on: the rest of the meal is not needed, the
+		-- press goes on. A recovery meal stays protected until it ends.
 		if not S.MealProtected(eating) then return nil end
 		-- Stealthed: nothing to do, and Stealth must not be toggled off. With
 		-- the Stealth option off the meal is still protected: nothing at all.

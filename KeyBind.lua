@@ -2,13 +2,14 @@ local ADDON, ns = ...
 -- NgcFarm_Buff: its two keybindings, managed from the options window and kept in step with
 -- Esc > Options > Keybindings (both read and write the one real WoW binding).
 --
---   next  "NgcFarm Buff — next action"  CLICK NgcFarmBuffButton:LeftButton      (ForeverBuff's key moves here)
+--   next  "NgcFarm Buff — next action"  CLICK NgcFarmBuffButton:LeftButton
 --   food  "NgcFarm Buff — food"         CLICK NgcFarmBuffFoodButton:LeftButton  default Shift+R
 --
 -- Why Shift+R did nothing in ForeverBuff_ngcified: "hold Shift + the ForeverBuff key" relied on
 -- WoW falling back from an unbound Shift+R to R. But Shift+R is bound by default (Re-whisper,
 -- REPLY2), so WoW ran that binding and the buff button never got the press. The food key is now
 -- a binding of its own, and a Shift+R taken by something else is shown and replaced only on a click.
+-- The "Eat now" modifier still works with the main key, unless it is part of that key (Recovery.lua).
 --
 -- The default is put on once per binding set (account or character, whichever is active): after
 -- that a key the player changed or cleared stays as it is, over /reload and logins.
@@ -22,6 +23,7 @@ K.ACTIONS = {
 	food = { cmd = "CLICK NgcFarmBuffFoodButton:LeftButton", button = "NgcFarmBuffFoodButton", label = "NgcFarm Buff \226\128\148 food", default = K.DEFAULT_FOOD },
 }
 K.ORDER = { "next", "food" }
+K.HOW_TO_BIND = "/ngcbuff > General > Change, or Esc > Options > Keybindings > AddOns > NgcFarm_Buff."
 
 local function Set() return (GetCurrentBindingSet and GetCurrentBindingSet()) or 1 end
 local function SetName() return Set() == 2 and "character" or "account" end
@@ -170,7 +172,7 @@ function K.InitDefaults()
 				store[id] = true
 			else
 				local other = GetBindingAction(a.default)
-				if other == nil or other == "" or other == ns.Migration.OLD_BINDING then
+				if other == nil or other == "" then
 					K.Assign(id, a.default, true)
 				else
 					K.Confirm(id, a.default, other)
@@ -208,7 +210,20 @@ function K.StatusLines()
 			end
 		end
 	end
-	local old = ns.Migration.Keys(ns.Migration.OLD_BINDING)
-	if #old > 0 then L[#L + 1] = "  Still bound to ForeverBuff's button: " .. table.concat(old, ", ") .. "." end
 	return L
+end
+
+-- At login: the default food key (bindings are in place by PLAYER_ENTERING_WORLD; a fight delays
+-- it), and one note when the main action has no key.
+function K.OnLogin()
+	local waiter = CreateFrame("Frame")
+	waiter:RegisterEvent("PLAYER_ENTERING_WORLD")
+	waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+	waiter:SetScript("OnEvent", function(self)
+		if not K.InitDefaults() then return end
+		self:UnregisterAllEvents()
+		if #K.KeysOf("next") == 0 then
+			ns.Print("No key is bound to \"" .. K.ACTIONS.next.label .. "\" yet. " .. K.HOW_TO_BIND)
+		end
+	end)
 end

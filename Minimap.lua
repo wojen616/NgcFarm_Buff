@@ -34,7 +34,7 @@ local function Create()
 		OnTooltipShow = function(tooltip)
 			tooltip:AddLine("NgcFarm_Buff")
 			if not ns.IsActive() then
-				tooltip:AddLine("|cffffc040Standing by: ForeverBuff is still loaded.|r", 1, 1, 1)
+				tooltip:AddLine("Starting...", 1, 1, 1)
 			else
 				tooltip:AddLine(ns.db.enabled and "|cff40ff40Enabled|r" or "|cffff4040Disabled|r", 1, 1, 1)
 			end

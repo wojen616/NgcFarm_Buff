@@ -20,16 +20,20 @@ local ADDON, ns = ...
 local P = {}
 ns.Priority = P
 
-P.CATEGORIES = { "recovery", "food", "weapon", "stone" }
-P.LABEL = { recovery = "Recovery food", food = "Buff food", weapon = "Weapon buffs and poisons", stone = "Stones and oils" }
+-- Recovery food is no category any more: it is eaten only when asked for (food key or modifier)
+-- and then before everything. An older saved order loses its "recovery" entry, the rest keeps
+-- its order.
+P.CATEGORIES = { "food", "weapon", "stone" }
+P.LABEL = { food = "Buff food", weapon = "Weapon buffs and poisons", stone = "Stones and oils" }
 P.DEFAULT = {
-	world = { "recovery", "food", "weapon", "stone" },
-	instance = { "recovery", "weapon", "stone", "food" },
+	world = { "food", "weapon", "stone" },
+	instance = { "weapon", "stone", "food" },
 }
+local RETIRED = { recovery = true }
 -- Where a category missing from an older saved order goes: right after this
 -- one, or at the very top.
 local AFTER = { stone = "weapon" }
-local FIRST = { recovery = true }
+local FIRST = {}
 local FIELD = { world = "priorityWorld", instance = "priorityInstance" }
 
 function P.InInstance()
@@ -44,10 +48,13 @@ end
 
 -- A saved order. One saved before a category existed keeps the user's order
 -- and gets the new category in its default place (stones right after the
--- weapon buffs, recovery food at the top); anything else that is not the
+-- weapon buffs); anything else that is not the
 -- categories once each is reset.
 function P.Order(ctx)
 	local list = ns.db[FIELD[ctx]]
+	if type(list) == "table" then
+		for i = #list, 1, -1 do if RETIRED[list[i]] then table.remove(list, i) end end
+	end
 	local ok = type(list) == "table" and #list <= #P.CATEGORIES
 	local seen = {}
 	if ok then

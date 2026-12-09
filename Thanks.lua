@@ -33,7 +33,7 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterUnitEvent("UNIT_AURA", "player")
 frame:SetScript("OnEvent", function(_, _, _, info)
-	-- NgcFarm_Buff: only while it is the active system, never next to ForeverBuff (two thanks).
+	-- Not before login.
 	if not (ns.db and ns.db.thank and info and info.addedAuras and ns.IsActive()) then return end
 	if ns.AurasHidden() or ChatBlocked() then return end
 	for _, aura in ipairs(info.addedAuras) do

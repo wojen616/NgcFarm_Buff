@@ -10,14 +10,14 @@ local ADDON, ns = ...
 --   Scan.lua              spellbook, auras, weapon enchants, buff picking   (ForeverBuff)
 --   Food.lua              buff food                                          (ForeverBuff)
 --   Weapons.lua           weapon items and poisons per hand, enchant slots   (both, merged)
---   Recovery.lua          recovery food at low health / with a modifier      (ngcified)
+--   Recovery.lua          recovery food on the food key or with a modifier   (ngcified)
 --   Stealth.lua           Stealth before actions and during meals            (ngcified)
 --   Reach.lua             whether a group member can be buffed from here     (ngcified)
 --   Priority.lua          order of recovery food, buff food, weapon buffs    (ngcified)
 --   Planner.lua           THE choice of the next action, for button and warning alike
 --   Button.lua            the secure button and its keybinding
 --   Warning.lua           the reminder on screen
---   Migration.lua         one-time import, standing by next to the old addons, keybinding
+--   KeyBind.lua           the two keybindings: options, defaults, conflicts, status
 --   Options.lua           the settings window; Module.lua: NgcFarm page and shortcut
 
 ns.NAME = "NgcFarm_Buff"
@@ -48,14 +48,13 @@ ns.DEFAULTS = {
 	-- warnPos: { point, relativePoint, x, y }
 	stealthFirst = false,      -- Stealth before poisons, stones and buffs, after starting to eat
 	hideUnreachable = false,   -- leave group members out of reach out of the warning
-	recoveryFood = false,      -- eat recovery food with the keybind
-	recoveryThreshold = 50,    -- percent of health below which a recovery meal may start
-	recoveryModifier = "SHIFT", -- held with the key: eat recovery food now (health is hidden on Forever)
-	priorityWorld = { "recovery", "food", "weapon", "stone" },
-	priorityInstance = { "recovery", "weapon", "stone", "food" },
+	recoveryFood = false,      -- recovery food on the food key / with the modifier
+	recoveryModifier = "SHIFT", -- held with the main key: eat recovery food now
+	priorityWorld = { "food", "weapon", "stone" },
+	priorityInstance = { "weapon", "stone", "food" },
 	separatePriority = true,
 	skipFoodInstance = false,
-	-- migration: { state = "imported" | "fresh", at, from = {...}, report = {...} }  (Migration.lua)
+	-- keyInit: { food = true } once the default key was offered (KeyBind.lua, character set)
 }
 
 function ns.Copy(v)
@@ -93,8 +92,7 @@ function ns.Paused()
 	ns.Notice("Paused: during a PvP match or a boss encounter Blizzard hides buffs from addons.")
 end
 
--- "active": this addon acts and warns. "standby": ForeverBuff is loaded too, so this addon does
--- nothing at all until the switch is finished (Migration.lua). "waiting": before login.
+-- "waiting" before login, "active" from then on.
 ns.mode = "waiting"
 function ns.IsActive() return ns.mode == "active" end
 
@@ -141,15 +139,6 @@ function ns.SetOption(key, on)
 	ns.UpdateWarning()
 end
 
-function ns.SetRecoveryThreshold(pct)
-	local R = ns.Recovery
-	pct = tonumber(pct)
-	if not pct then return end
-	pct = math.floor(pct / R.STEP + 0.5) * R.STEP
-	ns.db.recoveryThreshold = math.max(R.MIN_THRESHOLD, math.min(R.MAX_THRESHOLD, pct))
-	ns.RefreshOptions()
-end
-
 function ns.SetRecoveryModifier(m)
 	if not ns.Recovery.MODIFIER_LABEL[m] then return end
 	ns.db.recoveryModifier = m
@@ -164,10 +153,10 @@ function ns.SetItem(field, id)
 end
 
 function ns.ResetSettings()
-	local keep = ns.db.migration
+	local keep = ns.db.keyInit
 	wipe(ns.db)
 	ns.FillDefaults(ns.db)
-	ns.db.migration = keep   -- a reset never brings back the one-time import
+	ns.db.keyInit = keep   -- a cleared or changed key stays as it is
 	ns.Stealth.Reset()
 	ns.InitMinimap()
 	ns.PlaceWarning()
@@ -280,14 +269,10 @@ local HELP = {
 	"/ngcbuff warn on | off  show or hide the warning",
 	"/ngcbuff stealth on | off  Stealth before poisons, after starting to eat",
 	"/ngcbuff reach on | off    hide warnings for unreachable party members",
-	"/ngcbuff food [on | off | <percent> | shift | ctrl | alt | none]  recovery food",
+	"/ngcbuff food [on | off | shift | ctrl | alt | none]  recovery food",
 	"/ngcbuff weapons [forget]  weapon items and poisons per hand",
 	"/ngcbuff diag           what it sees now",
-	"/ngcbuff status         switch from ForeverBuff, keybinding",
-	"/ngcbuff switch         finish the switch: old addons off for this character, reload",
-	"/ngcbuff import         import ForeverBuff settings again (overwrites)",
-	"/ngcbuff binding        move ForeverBuff's key to NgcFarm_Buff",
-	"/ngcbuff rollback       back to ForeverBuff for this character",
+	"/ngcbuff status         keys, their buttons and conflicts",
 	"/ngcbuff reset          back to defaults",
 }
 
@@ -343,8 +328,6 @@ local function Cmd(input)
 			ns.SetOption("recoveryFood", arg == "on")
 		elseif ns.Recovery.MODIFIER_LABEL[string.upper(arg)] then
 			ns.SetRecoveryModifier(string.upper(arg))
-		elseif tonumber((arg:gsub("%%", ""))) then
-			ns.SetRecoveryThreshold(tonumber((arg:gsub("%%", ""))))
 		end
 		for _, line in ipairs(ns.Recovery.DiagLines()) do ns.Print(line) end
 	elseif cmd == "weapons" then
@@ -356,15 +339,7 @@ local function Cmd(input)
 	elseif cmd == "diag" then
 		ns.Diag()
 	elseif cmd == "status" then
-		for _, line in ipairs(ns.Migration.StatusLines()) do ns.Print(line) end
-	elseif cmd == "switch" then
-		ns.Migration.Switch()
-	elseif cmd == "import" then
-		ns.Migration.ImportAgain(arg == "confirm")
-	elseif cmd == "binding" then
-		ns.Migration.MoveBinding(true)
-	elseif cmd == "rollback" then
-		ns.Migration.Rollback(arg == "confirm")
+		for _, line in ipairs(ns.Keys.StatusLines()) do ns.Print(line) end
 	elseif cmd == "reset" then
 		ns.ResetSettings()
 	else
@@ -391,7 +366,8 @@ end
 
 function ns.Diag()
 	local S = ns.Stealth
-	ns.Print(ns.Migration.StatusLines()[1])
+	ns.Print(string.format("NgcFarm_Buff %s, %s.", C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?",
+		ns.db.enabled and "on" or "off"))
 	local id = S.KnownSpell()
 	ns.Print(string.format("Stealth option %s. Stealth: %s, active: %s.", ns.db.stealthFirst and "on" or "off",
 		id and ((C_Spell.GetSpellName(id) or "?") .. " " .. id) or "none", S.IsStealthed() and "yes" or "no"))
@@ -447,16 +423,14 @@ f:SetScript("OnEvent", function(_, event, arg1)
 		ns.acct = NgcFarmBuffDB
 		NgcFarmBuffCharDB = type(NgcFarmBuffCharDB) == "table" and NgcFarmBuffCharDB or {}
 		ns.db = NgcFarmBuffCharDB
-		-- The old addons are optional dependencies, so their saved variables are loaded by now
-		-- when they are enabled. The import runs once per character, before any default.
-		ns.Migration.OnLoad()
 		ns.FillDefaults(ns.db)
 		ns.MovePoisons()
 		ns.Priority.Order("world")
 		ns.Priority.Order("instance")
 		ns.PlaceWarning()
 	elseif event == "PLAYER_LOGIN" then
-		ns.Migration.OnLogin()
+		ns.mode = "active"
+		ns.Keys.OnLogin()
 		ns.InitMinimap()
 		local n = ns.Rebuild()
 		if ns.IsActive() then

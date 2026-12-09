@@ -10,19 +10,18 @@ local GOLD = { 0.91, 0.71, 0.43 }
 local function StatusText()
 	local db = ns.db
 	if not db then return "Loading..." end
-	local M = ns.Migration
+	local K = ns.Keys
 	local lines = {}
-	if ns.mode == "standby" then
-		lines[#lines + 1] = "|cffffc040Standing by:|r ForeverBuff is still on for this character, so NgcFarm_Buff does nothing yet. Open the options and use Switch."
-	elseif not db.enabled then
+	if not db.enabled then
 		lines[#lines + 1] = "|cffff6040Buffing is off.|r"
 	else
 		lines[#lines + 1] = "|cff40ff40Active.|r " .. #ns.active .. " buffs tracked."
 	end
-	local keys = M.Keys(ns.BINDING)
-	lines[#lines + 1] = #keys > 0 and ("Key: |cffffd100" .. table.concat(keys, ", ") .. "|r")
-		or ("|cffffc040No key bound.|r " .. M.HOW_TO_BIND)
-	if ns.mode ~= "standby" and ns.Planner then
+	for _, id in ipairs(K.ORDER) do
+		local text = K.KeysText(id)
+		lines[#lines + 1] = K.ACTIONS[id].label .. ": " .. (text and ("|cffffd100" .. text .. "|r") or ("|cffffc040not bound.|r " .. K.HOW_TO_BIND))
+	end
+	if ns.IsActive() and ns.Planner then
 		local ok, lacking = pcall(ns.Planner.Lacking)
 		if ok and type(lacking) == "table" then
 			lines[#lines + 1] = #lacking == 0 and "Nothing missing right now."
@@ -57,7 +56,7 @@ local function Build(p)
 	p.open:SetSize(160, 24)
 	p.open:SetPoint("TOPLEFT", p.status, "BOTTOMLEFT", 0, -16)
 	p.open:SetText("Open options")
-	p.open:SetScript("OnClick", function() ns.ToggleOptions(ns.mode == "standby" and 6 or 1) end)
+	p.open:SetScript("OnClick", function() ns.ToggleOptions(1) end)
 
 	p.hint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	p.hint:SetPoint("TOPLEFT", p.open, "BOTTOMLEFT", 0, -10)
@@ -75,9 +74,8 @@ API.RegisterModule({
 	-- The shortcut opens the NgcFarm_Buff window itself; nothing is cast from it.
 	shortcut = {
 		label = "Buff", action = "Open buff options", icon = ns.ICON,
-		Open = function() ns.ToggleOptions(ns.mode == "standby" and 6 or 1) return true end,
+		Open = function() ns.ToggleOptions(1) return true end,
 		Hint = function()
-			if ns.mode == "standby" then return "Standing by: ForeverBuff is still on" end
 			if ns.db and not ns.db.enabled then return "Buffing is off" end
 			return nil
 		end,

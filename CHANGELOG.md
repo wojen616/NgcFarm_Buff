@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 (2026-12-09)
+- Recovery food: no health threshold and no health reads (WoW Forever hides health). Eaten only on the food key or with the Eat now modifier; a modifier that is part of the main key is ignored. A recovery meal is protected until the eating ends or is interrupted. "Recovery food" is no longer a priority category (old saved orders keep the rest).
+- Migration removed: no import, standby, switch window, rollback or key moving; no dependency on ForeverBuff / ForeverBuff_ngcified. Existing settings (also imported ones) are kept; old migration markers are ignored. Old addons and their files are left alone.
+
 ## 1.1.0 (2026-12-09)
 - New keybinding "NgcFarm Buff — food" (own secure button NgcFarmBuffFoodButton), default Shift+R: eats the best recovery food.
 - Cause of the dead Shift+R in ngcified: "Shift + ForeverBuff key" needed WoW to fall back from Shift+R to R, but Shift+R is bound by default (Re-whisper), so that binding ran instead.

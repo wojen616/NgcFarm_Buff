@@ -1,11 +1,11 @@
 local ADDON, ns = ...
 -- NgcFarm_Buff: from ForeverBuff_ngcified 1.5.1 (Recovery.lua), merged; adjusted to the one namespace.
 
--- Recovery food: plain food that only regenerates health, eaten through
--- the NgcFarm_Buff keybind when health is low. Planner.lua asks whether a recovery
--- meal is due and which food, and
--- Stealth.lua asks how far health is and whether an eating aura belongs to a
--- recovery food.
+-- Recovery food: plain food that only regenerates health, eaten only when the player asks for
+-- it: the "NgcFarm Buff — food" key (Button.lua), or the "Eat now" modifier held with the main
+-- key. There is no health threshold: WoW Forever keeps the player's health secret from addons,
+-- so nothing here reads health at all. Planner.lua asks which food; Stealth.lua whether an eating
+-- aura belongs to a recovery food. A recovery meal is protected until the eating aura ends.
 --
 -- What a food does is read from the game, never guessed from price, quality
 -- or item level. The client's own item tooltip (C_TooltipInfo.GetItemByID,
@@ -26,52 +26,17 @@ local ADDON, ns = ...
 -- is never a recovery food.
 --
 -- Best = most health per second; equal -> more health in total.
---
--- When: health below the threshold, if the game tells. WoW Forever does not:
--- UnitHealth, UnitHealthPercent and UnitHealthMissing are always secret
--- values for addons (SecretReturns in its API documentation, and "Health
--- unknown" in game, out of combat too), so no addon can compare them. There
--- the player decides: holding the chosen modifier (default Shift) while
--- pressing the NgcFarm_Buff key eats now. Without a binding of its own for
--- Shift+key, WoW runs the key's plain binding with Shift held.
 
 local R = {}
 ns.Recovery = R
 
 local issecretvalue = issecretvalue or function() return false end
 
-R.DEFAULT_THRESHOLD = 50
-R.MIN_THRESHOLD, R.MAX_THRESHOLD, R.STEP = 5, 95, 5
-
 local CONSUMABLE = (Enum and Enum.ItemClass and Enum.ItemClass.Consumable) or 0
 local FOOD_DRINK = (Enum and Enum.ItemConsumableSubclass and Enum.ItemConsumableSubclass.Fooddrink) or 5
 
 -- The buff food chosen in the options is never a recovery food.
 R.Excluded = function() return { ns.db and ns.db.food or nil } end
-
--------------------------------------------------------------------------------
---  Health
--------------------------------------------------------------------------------
-
--- Health in percent, or nil when the game does not tell (secret value, dead).
-function R.HealthPct()
-	if UnitIsDeadOrGhost("player") then return nil end
-	local h, m = UnitHealth("player"), UnitHealthMax("player")
-	if h == nil or m == nil or issecretvalue(h) or issecretvalue(m) or m <= 0 then return nil end
-	return h * 100 / m, h >= m
-end
-
-function R.Threshold()
-	local t = tonumber(ns.db and ns.db.recoveryThreshold) or R.DEFAULT_THRESHOLD
-	return math.max(R.MIN_THRESHOLD, math.min(R.MAX_THRESHOLD, t))
-end
-
--- Below the threshold: a recovery meal may start. Strictly below, so 50 % at
--- a 50 % threshold does not.
-function R.Below()
-	local pct = R.HealthPct()
-	return pct ~= nil and pct < R.Threshold()
-end
 
 -- The modifier that means "eat recovery food now", and whether it is held.
 R.MODIFIERS = { "SHIFT", "CTRL", "ALT", "NONE" }
@@ -87,20 +52,24 @@ function R.Modifier()
 	return R.MODIFIER_LABEL[m] and m or "SHIFT"
 end
 
+-- A modifier that is part of a key bound to the main action is always held on that key, so it
+-- would turn every press into a meal: it is not counted then (e.g. main key on Shift+T with
+-- "Eat now: Shift"). Shift+R is its own binding ("NgcFarm Buff — food") and never reaches the
+-- main key at all.
+function R.ModifierInMainKey(mod)
+	mod = mod or R.Modifier()
+	if mod == "NONE" or type(GetBindingKey) ~= "function" then return false end
+	for _, key in ipairs({ GetBindingKey(ns.BINDING) }) do
+		if type(key) == "string" and key:find(mod .. "-", 1, true) then return true end
+	end
+	return false
+end
+
 function R.ModifierDown()
-	local down = MODIFIER_DOWN[R.Modifier()]
-	return down and down() and true or false
-end
-
--- Whether the game tells addons the player's health here.
-function R.HealthKnown()
-	return R.HealthPct() ~= nil or UnitIsDeadOrGhost("player")
-end
-
--- Full health: a recovery meal has done its work.
-function R.Full()
-	local pct, full = R.HealthPct()
-	return pct ~= nil and full
+	local mod = R.Modifier()
+	local down = MODIFIER_DOWN[mod]
+	if not (down and down()) then return false end
+	return not R.ModifierInMainKey(mod)
 end
 
 -------------------------------------------------------------------------------
@@ -283,18 +252,16 @@ function R.Best()
 	return best
 end
 
--- The recovery food to eat now, or nil: option on, alive, and below the
--- threshold or the modifier held, and a suitable food in the bags. .forced
--- marks a meal the player asked for with the modifier: it goes first.
+-- The recovery food the main key eats now, or nil: option on, alive and the "Eat now" modifier
+-- held (never by itself). .forced: it goes before everything else.
 function R.Due()
 	if not (ns.db and ns.db.recoveryFood) then return nil end
 	if UnitIsDeadOrGhost("player") then return nil end
-	local forced = R.ModifierDown()
-	if not (forced or R.Below()) then return nil end
+	if not R.ModifierDown() then return nil end
 	local best = R.Best()
 	if best then
-		best.forced = forced
-	elseif forced then
+		best.forced = true
+	else
 		ns.Notice("No recovery food in your bags (/ngcbuff food shows why).")
 	end
 	return best
@@ -322,13 +289,12 @@ end
 -- Lines for /ngcbuff food and /ngcbuff diag.
 function R.DiagLines()
 	local lines = {}
-	local pct, full = R.HealthPct()
 	local mod = R.Modifier()
-	lines[1] = string.format("Recovery food: %s. Health %s, threshold %d%%: %s. Eat now: %s.",
-		ns.db.recoveryFood and "on" or "off", pct and string.format("%.0f%%", pct) or "hidden from addons",
-		R.Threshold(), pct == nil and "cannot be used here" or (pct < R.Threshold() and "below, a meal may start")
-			or (full and "full" or "not below"),
-		mod == "NONE" and "no modifier set" or ("hold " .. R.MODIFIER_LABEL[mod] .. " while pressing the NgcFarm_Buff key"))
+	local key = ns.Keys and ns.Keys.KeysText("food")
+	lines[1] = string.format("Recovery food: %s. Food key: %s. Eat now with the main key: %s.",
+		ns.db.recoveryFood and "on" or "off", key or "not bound",
+		mod == "NONE" and "no modifier" or (R.ModifierInMainKey(mod) and (R.MODIFIER_LABEL[mod] .. " is part of the main key, so it is ignored")
+			or ("hold " .. R.MODIFIER_LABEL[mod])))
 	local best = R.Best()
 	local scan = R.Scan()
 	if #scan == 0 then lines[#lines + 1] = "  No food or drink in the bags." end

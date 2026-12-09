@@ -2,7 +2,7 @@ local ADDON, ns = ...
 -- NgcFarm_Buff. Derived from ForeverBuff 0.17.0 by FeuerRabe (Remind.lua), MIT License: see
 -- LICENSE. Changes: the list of lacking things comes from Planner.lua (same rules and order as the
 -- keybind, members out of reach left out when that option is on, buff food left out where it is
--- skipped); nothing shows while NgcFarm_Buff stands by next to ForeverBuff.
+-- skipped).
 
 -- Reminder for buffs that are missing or about to run out.
 --
@@ -229,7 +229,7 @@ local function ShowSample()
 end
 
 function ns.UpdateWarning()
-	-- Standing by next to ForeverBuff: its warning is the one on screen, never two.
+	-- Before login nothing is known yet.
 	if not ns.db or not ns.IsActive() then
 		frame:Hide()
 		return

@@ -95,7 +95,7 @@ local function ChooseFood(self)
 	if decision == "cast" then CastSpell(self, spell) return end
 	if decision == "block" then return end
 	if not ns.db.recoveryFood then
-		ns.Notice("Recovery food is off: tick \"Eat recovery food at low health\" in /ngcbuff (Items).")
+		ns.Notice("Recovery food is off: tick \"Recovery food\" in /ngcbuff (Items).")
 		return
 	end
 	if UnitIsDeadOrGhost("player") then return end
@@ -113,10 +113,7 @@ local function PreClick(choose)
 	return function(self)
 		if InCombatLockdown() then return end
 		Clear(self)
-		if not ns.IsActive() then
-			ns.Migration.StandbyNotice()
-			return
-		end
+		if not ns.IsActive() then return end   -- before login
 		if not ns.db.enabled then
 			ns.Notice("Disabled. Use /ngcbuff on to switch it back on.")
 			return
