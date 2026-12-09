@@ -1,0 +1,3 @@
+<Bindings>
+	<Binding name="CLICK NgcFarmBuffButton:LeftButton" category="BINDING_HEADER_NGCFARMBUFF"/>
+</Bindings>
