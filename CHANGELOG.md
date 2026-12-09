@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 (2026-12-09)
+- New keybinding "NgcFarm Buff — food" (own secure button NgcFarmBuffFoodButton), default Shift+R: eats the best recovery food.
+- Cause of the dead Shift+R in ngcified: "Shift + ForeverBuff key" needed WoW to fall back from Shift+R to R, but Shift+R is bound by default (Re-whisper), so that binding ran instead.
+- Shift+R is put on once per binding set (account/character): taken from ForeverBuff's button if it had it; another action keeps it until you confirm a dialog that names it. Cleared or changed keys stay that way.
+- Options > General: both keys with Change / Clear / Shift+R; same bindings as Esc > Keybindings. Changes blocked in combat.
+- /ngcbuff status: keys, target buttons, override and Shift+R conflicts.
+
 ## 1.0.0 (2026-12-09)
 - First version: ForeverBuff 0.17.0 and ForeverBuff_ngcified 1.5.1 merged into one NgcFarm module.
 - One planner for the key and the warning (buffs, recovery, buff food, poisons, stones; separate priority in dungeons/raids).

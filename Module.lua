@@ -61,7 +61,7 @@ local function Build(p)
 
 	p.hint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	p.hint:SetPoint("TOPLEFT", p.open, "BOTTOMLEFT", 0, -10)
-	p.hint:SetText("Also /ngcbuff. Key Bindings > AddOns > NgcFarm_Buff \226\128\148 next action.")
+	p.hint:SetText("Also /ngcbuff. Keys: General tab of the options, or Key Bindings > AddOns > NgcFarm_Buff.")
 end
 
 local function OnShow()

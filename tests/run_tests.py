@@ -110,7 +110,7 @@ def run_migration():
     check('after switch: settings there without old SV', g3.ev('ForeverBuffDB') is None
           and g3.ev('NgcFarmBuffCharDB.mainPoison') == 8926)
     check('after switch: key moved', g3.ev('BINDINGS.R') == 'CLICK NgcFarmBuffButton:LeftButton'
-          and g3.ev('SAVED_BINDINGS') == 1)
+          and g3.ev('SAVED_BINDINGS') >= 1)
     check('after switch: other bindings untouched', g3.ev('BINDINGS.Q') == 'MULTIACTIONBAR1BUTTON1')
     check('after switch: finished message once', sum('Switch finished' in m for m in g3.chat()) == 1)
     check('after switch: key acts', g3.press() == 'spell:Stealth@player')
@@ -176,11 +176,11 @@ def run_binding():
     # NgcFarm_Buff already has a key: ForeverBuff's stays as it is.
     g = session(OLD_OFF + 'BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"; BINDINGS.T = "CLICK NgcFarmBuffButton:LeftButton"').login()
     check('binding: no move when we have a key', g.ev('BINDINGS.R') == 'CLICK ForeverBuffCastButton:LeftButton'
-          and g.ev('SAVED_BINDINGS') == 0)
+          and g.ev('BINDINGS.T') == 'CLICK NgcFarmBuffButton:LeftButton')
     # Nothing bound anywhere: an instruction once, nothing set.
     g = session(OLD_OFF).login()
     check('binding: none, instruction', any('Keybindings > AddOns > NgcFarm_Buff' in m for m in g.chat())
-          and g.ev('next(BINDINGS)') is None)
+          and g.ev('GetBindingKey("CLICK NgcFarmBuffButton:LeftButton")') is None)
     # In combat at login: waits for the fight to end.
     g = session(OLD_OFF + 'BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"; STATE.combat = true').login()
     check('binding: not in combat', g.ev('BINDINGS.R') == 'CLICK ForeverBuffCastButton:LeftButton')
@@ -401,8 +401,94 @@ def run_slash():
     check('slash: rollback without confirm does nothing', g.ev('RELOADS') == 0)
 
 
+FOOD = 'CLICK NgcFarmBuffFoodButton:LeftButton'
+
+
+def press_food(g):
+    return g.ev(r'''(function()
+  local b = NgcFarmBuffFoodButton
+  b.__scripts.PreClick(b, "LeftButton", true)
+  local a = b.__attrs
+  local r = a.type == "item" and ("item:" .. a.item) or a.type == "spell" and ("spell:" .. C_Spell.GetSpellName(a.spell)) or "none"
+  b.__scripts.PostClick(b, "LeftButton", true)
+  if a.type then error("PostClick left the button armed") end
+  return r
+end)()''')
+
+
+def reload(prev, setup):
+    g = Game(setup)
+    g.G.NgcFarmBuffCharDB = copy_table(g, prev, 'NgcFarmBuffCharDB')
+    g.G.NgcFarmBuffDB = copy_table(g, prev, 'NgcFarmBuffDB')
+    g.G.BINDINGS = copy_table(g, prev, 'BINDINGS')
+    return g.load().login()
+
+
+def run_food_key():
+    # Shift+R free: assigned to the food key once.
+    g = session(OLD_OFF + ROGUE).login()
+    check('food key: Shift+R by default', g.ev('BINDINGS["SHIFT-R"]') == FOOD)
+    check('food key: binding name', g.ev('_G["BINDING_NAME_" .. "' + FOOD + '"]') == 'NgcFarm Buff \u2014 food')
+    check('food key: button exists, key-down', g.ev('NgcFarmBuffFoodButton ~= nil') and g.ev('NgcFarmBuffFoodButton.__attrs.useOnKeyDown') is True)
+    g.run('NgcFarmBuffCharDB.recoveryFood = true')
+    check('food key: eats recovery food', press_food(g) == 'item:item:2287')
+    g = session(OLD_OFF + ROGUE).login()
+    g.run('NgcFarmBuffCharDB.recoveryFood = false')
+    check('food key: option off -> nothing, says why', press_food(g) == 'none' and any('Recovery food is off' in m for m in g.chat()))
+    # Cleared on purpose: stays cleared after a reload.
+    g.run('NS.Keys.Clear("food")')
+    check('clear: unbound', g.ev('BINDINGS["SHIFT-R"]') is None)
+    g2 = reload(g, OLD_OFF + ROGUE)
+    check('clear: not restored after reload', g2.ev('BINDINGS["SHIFT-R"]') is None)
+    # Own key: replaces the old one, survives a reload.
+    g2.run('NS.Keys.Request("food", "CTRL-F")')
+    check('own key: set', g2.ev('BINDINGS["CTRL-F"]') == FOOD)
+    g3 = reload(g2, OLD_OFF + ROGUE)
+    check('own key: kept after reload, no Shift+R', g3.ev('BINDINGS["CTRL-F"]') == FOOD and g3.ev('BINDINGS["SHIFT-R"]') is None)
+    g3.run('NS.Keys.Request("food", "SHIFT-R")')
+    check('own key: one key per action', g3.ev('BINDINGS["CTRL-F"]') is None and g3.ev('BINDINGS["SHIFT-R"]') == FOOD)
+
+    # Shift+R taken by another action: asked, never silently replaced.
+    g = session(OLD_OFF + ROGUE + 'BINDINGS["SHIFT-R"] = "REPLY2"; BINDING_NAME_REPLY2 = "Re-Whisper"').login()
+    check('conflict: kept', g.ev('BINDINGS["SHIFT-R"]') == 'REPLY2')
+    check('conflict: asks with the name', g.ev('NgcFarmBuffKeyConfirm:IsShown()') is True
+          and 'Re-Whisper' in g.ev('NgcFarmBuffKeyConfirm.text:GetText()'))
+    st = '\n'.join(str(x) for x in g.ev('table.concat(NS.Migration.StatusLines(), "\\n")').split('\n'))
+    check('status: conflict, buttons', 'Re-Whisper' in st and 'NgcFarmBuffFoodButton' in st and 'NgcFarmBuffButton' in st, st)
+    g.run('NgcFarmBuffKeyConfirm.yes.__scripts.OnClick()')
+    check('conflict: replaced on click', g.ev('BINDINGS["SHIFT-R"]') == FOOD)
+    # "Keep it": stays, and does not ask again at the next login.
+    g = session(OLD_OFF + ROGUE + 'BINDINGS["SHIFT-R"] = "REPLY2"').login()
+    g.run('NgcFarmBuffKeyConfirm.no.__scripts.OnClick()')
+    g2 = reload(g, OLD_OFF + ROGUE)
+    check('keep: not asked again', g2.ev('NgcFarmBuffKeyConfirm') is None and g2.ev('BINDINGS["SHIFT-R"]') == 'REPLY2')
+
+    # ForeverBuff had Shift+R and R: Shift+R -> food, R -> next action.
+    g = session(OLD_OFF + ROGUE + 'BINDINGS["SHIFT-R"] = "CLICK ForeverBuffCastButton:LeftButton"; BINDINGS.R = "CLICK ForeverBuffCastButton:LeftButton"').login()
+    check('old key: Shift+R to food', g.ev('BINDINGS["SHIFT-R"]') == FOOD)
+    check('old key: R to next action', g.ev('BINDINGS.R') == 'CLICK NgcFarmBuffButton:LeftButton')
+
+    # Character binding set: the once-only record goes with the character.
+    g = session(OLD_OFF + ROGUE + 'GetCurrentBindingSet = function() return 2 end').login()
+    check('char set: record per character', g.ev('NgcFarmBuffCharDB.keyInit.food') is True and g.ev('NgcFarmBuffDB.keyInit') is None)
+    g = session(OLD_OFF + ROGUE + 'GetCurrentBindingSet = function() return 1 end').login()
+    check('account set: record per account', g.ev('NgcFarmBuffDB.keyInit.food') is True)
+
+    # Combat: no change, clear message.
+    g = session(OLD_OFF + ROGUE).login()
+    g.run('STATE.combat = true')
+    check('combat: blocked', g.ev('NS.Keys.Assign("food", "CTRL-G", true)') == 'combat' and g.ev('BINDINGS["CTRL-G"]') is None
+          and any('cannot change in combat' in m for m in g.chat()))
+    # Standby: the default is not put on while the old addons run.
+    g = session(OLD_ON, REAL_SV).login()
+    check('standby: no default key yet', g.ev('BINDINGS["SHIFT-R"]') is None)
+    # The main key's choice is unchanged by the food key.
+    g = active()
+    check('next key unchanged', g.press() == 'item:item:8364')
+
+
 def main():
-    for fn in (run_migration, run_binding, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash):
+    for fn in (run_food_key, run_migration, run_binding, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

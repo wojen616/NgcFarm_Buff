@@ -193,10 +193,60 @@ stealth:SetPoint("TOPLEFT", groupLabel, "BOTTOMLEFT", -4, -14)
 local stealthKnown = Label(generalPage, "", "GameFontDisableSmall")
 stealthKnown:SetPoint("TOPLEFT", stealth, "BOTTOMLEFT", 28, -2)
 
-local keyInfo = Label(generalPage, "", "GameFontHighlightSmall")
-keyInfo:SetPoint("TOPLEFT", stealthKnown, "BOTTOMLEFT", -28, -18)
-keyInfo:SetPoint("RIGHT", -20, 0)
-keyInfo:SetJustifyH("LEFT")
+-- Key bindings: the same bindings as Esc > Options > Keybindings > AddOns > NgcFarm_Buff.
+local keyHeader = Label(generalPage, "Keys", "GameFontNormal")
+keyHeader:SetPoint("TOPLEFT", stealthKnown, "BOTTOMLEFT", -28, -18)
+
+-- Waits for the next key (with Shift/Ctrl/Alt) and assigns it; Escape cancels.
+local capture = CreateFrame("Frame", nil, f)
+capture:SetAllPoints(f)
+capture:SetFrameStrata("FULLSCREEN_DIALOG")
+capture:EnableKeyboard(true)
+capture:EnableMouse(true)
+capture:Hide()
+local captureText = Label(capture, "", "GameFontNormalLarge")
+captureText:SetPoint("CENTER")
+local captureBg = capture:CreateTexture(nil, "BACKGROUND")
+captureBg:SetAllPoints()
+captureBg:SetColorTexture(0, 0, 0, 0.75)
+local MODIFIER_KEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, UNKNOWN = true }
+capture:SetScript("OnKeyDown", function(self, key)
+	if MODIFIER_KEYS[key] then return end
+	self:Hide()
+	if key == "ESCAPE" then return end
+	local mods = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "")
+	ns.Keys.Request(self.action, mods .. key)
+end)
+capture:SetScript("OnMouseDown", function(self) self:Hide() end)
+
+local keyRows = {}
+local function KeyRow(id, anchor)
+	local a = ns.Keys.ACTIONS[id]
+	local label = Label(generalPage, a.label, "GameFontHighlightSmall")
+	label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
+	local value = Label(generalPage, "", "GameFontHighlight")
+	value:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 8, -6)
+	value:SetWidth(120)
+	value:SetJustifyH("LEFT")
+	local change = Button(generalPage, "Change", 70, function()
+		if InCombatLockdown() then ns.Print("Key bindings cannot change in combat.") return end
+		capture.action = id
+		captureText:SetText("Press a key for \"" .. a.label .. "\"\n(Escape cancels)")
+		capture:Show()
+	end)
+	change:SetPoint("LEFT", value, "RIGHT", 6, 0)
+	local clear = Button(generalPage, "Clear", 60, function() ns.Keys.Clear(id) end)
+	clear:SetPoint("LEFT", change, "RIGHT", 4, 0)
+	local reset
+	if a.default then
+		reset = Button(generalPage, ns.Keys.KeyText(a.default), 70, function() ns.Keys.Default(id) end)
+		reset:SetPoint("LEFT", clear, "RIGHT", 4, 0)
+		Tip(reset, "Default key", { "Puts " .. ns.Keys.KeyText(a.default) .. " back. If another action has it, asks first and names it." })
+	end
+	keyRows[id] = { value = value, clear = clear }
+	return value
+end
+local keyInfo = KeyRow("food", KeyRow("next", keyHeader))
 
 local reset = Button(generalPage, "Reset", 110, function() ns.ResetSettings() end)
 reset:SetPoint("BOTTOMLEFT", 20, 18)
@@ -620,8 +670,11 @@ local function Refresh()
 	stealthKnown:SetText(sid and ("This character uses " .. (C_Spell.GetSpellName(sid) or sid) .. ".")
 		or "This character knows no Stealth: the option changes nothing here.")
 	local keys = M.Keys(ns.BINDING)
-	keyInfo:SetText(#keys > 0 and ("Key: |cffffd100" .. table.concat(keys, ", ") .. "|r (Key Bindings > AddOns > NgcFarm_Buff).")
-		or ("|cffffc040No key bound yet.|r " .. M.HOW_TO_BIND))
+	for id, row in pairs(keyRows) do
+		local text = ns.Keys.KeysText(id)
+		row.value:SetText(text and ("|cffffd100" .. text .. "|r") or "|cff909090not bound|r")
+		row.clear:SetEnabled(text ~= nil)
+	end
 
 	remind:SetChecked(db.remind)
 	resting:SetChecked(db.hideResting)

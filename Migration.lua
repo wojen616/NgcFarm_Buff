@@ -205,7 +205,7 @@ local function KeyText(keys)
 	return table.concat(t, ", ")
 end
 
-M.HOW_TO_BIND = "Esc > Options > Keybindings > AddOns > NgcFarm_Buff > \"NgcFarm_Buff \226\128\148 next action\"."
+M.HOW_TO_BIND = "/ngcbuff > General > Change, or Esc > Options > Keybindings > AddOns > NgcFarm_Buff > \"NgcFarm Buff \226\128\148 next action\"."
 
 -- Moves the key(s) bound to ForeverBuff's button to NgcFarm_Buff. Safe by construction: only keys
 -- whose binding is exactly ForeverBuff's command change, and only when NgcFarm_Buff has no key yet,
@@ -227,7 +227,8 @@ function M.MoveBinding(verbose)
 	end
 	local moved = {}
 	for _, key in ipairs(old) do
-		if GetBindingAction(key) == M.OLD_BINDING and SetBinding(key, ns.BINDING) ~= false then
+		-- Shift+R is left for "NgcFarm Buff — food" (Keys.InitDefaults takes it from ForeverBuff).
+		if key ~= ns.Keys.DEFAULT_FOOD and GetBindingAction(key) == M.OLD_BINDING and SetBinding(key, ns.BINDING) ~= false then
 			moved[#moved + 1] = key
 		end
 	end
@@ -237,7 +238,7 @@ function M.MoveBinding(verbose)
 	end
 	SaveBindings(GetCurrentBindingSet())
 	ns.db.migration.binding = { moved = moved, at = time() }
-	ns.Print("Key " .. KeyText(moved) .. " now runs \"NgcFarm_Buff \226\128\148 next action\" (it was ForeverBuff's).")
+	ns.Print("Key " .. KeyText(moved) .. " now runs \"NgcFarm Buff \226\128\148 next action\" (it was ForeverBuff's).")
 	return "moved", moved
 end
 
@@ -332,9 +333,7 @@ function M.StatusLines()
 	else
 		L[2] = "Nothing imported for this character (ForeverBuff was not loaded at the first start): defaults."
 	end
-	local mine, old = Keys(ns.BINDING), Keys(M.OLD_BINDING)
-	L[#L + 1] = (#mine > 0) and ("Key: " .. KeyText(mine) .. ".") or ("No key bound yet: " .. M.HOW_TO_BIND)
-	if #old > 0 then L[#L + 1] = "Still bound to ForeverBuff: " .. KeyText(old) .. "." end
+	for _, line in ipairs(ns.Keys.StatusLines()) do L[#L + 1] = line end
 	return L
 end
 
@@ -412,6 +411,7 @@ end
 
 local function CheckKey()
 	if not ns.IsActive() then return end
+	if not ns.Keys.InitDefaults() then return false end
 	local result = M.MoveBinding(false)
 	if result == "combat" then return false end
 	if #Keys(ns.BINDING) == 0 and not M.keyNoted then
