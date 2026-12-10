@@ -60,20 +60,41 @@ local function Label(parent, text, template)
 	return fs
 end
 
+-- A line is text (white) or { text, grey }; { text, grey, more = true } is a detail, shown while
+-- Shift is held (1.3: otherwise one grey "Shift: details" line). Shift redraws the open tooltip.
+local SHIFT_HINT = "Shift: details"
+local lastTip
 local function Tip(region, titleText, lines)
-	region:SetScript("OnEnter", function(self)
+	local function show(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(titleText)
+		local shift, hidden = IsShiftKeyDown and IsShiftKeyDown() or false, false
 		for _, line in ipairs(type(lines) == "function" and lines() or lines) do
 			if type(line) == "table" then
-				GameTooltip:AddLine(line[1], line[2], line[2], line[2], true)
+				if line.more and not shift then
+					hidden = true
+				else
+					local c = line[2] or 1
+					GameTooltip:AddLine(line[1], c, c, c, true)
+				end
 			else
 				GameTooltip:AddLine(line, 1, 1, 1, true)
 			end
 		end
+		if hidden then GameTooltip:AddLine(SHIFT_HINT, 0.6, 0.6, 0.6) end
+		lastTip = hidden and { self, show } or nil
 		GameTooltip:Show()
-	end)
+	end
+	region:SetScript("OnEnter", show)
 	region:SetScript("OnLeave", GameTooltip_Hide)
+end
+do
+	local f = CreateFrame("Frame")
+	pcall(f.RegisterEvent, f, "MODIFIER_STATE_CHANGED")
+	f:SetScript("OnEvent", function(_, _, key)
+		if type(key) == "string" and not key:find("SHIFT") then return end
+		if lastTip and GameTooltip:IsOwned(lastTip[1]) then lastTip[2](lastTip[1]) end
+	end)
 end
 
 -- A checkbox with its own label; the label belongs to it for the mouse.
@@ -169,7 +190,7 @@ end
 
 local thresh = NumberBox(generalPage, threshLabel, 4, function() return ns.db.minLeft end, ns.SetThreshold)
 Label(generalPage, "seconds   (0 = only missing buffs)", "GameFontDisable"):SetPoint("LEFT", thresh, "RIGHT", 6, 0)
-Tip(thresh, "Renew below", { "One threshold for buffs, Well Fed and weapon items: what the warning names, the key renews." })
+Tip(thresh, "Renew below", { "Buffs, Well Fed and weapon items below this are renewed by the key." })
 
 local groupLabel = Label(generalPage, "Group buffs from")
 groupLabel:SetPoint("TOPLEFT", threshLabel, "BOTTOMLEFT", 0, -16)
@@ -177,16 +198,17 @@ local groupFrom = NumberBox(generalPage, groupLabel, 2, function() return ns.db.
 	function(n) ns.db.groupFrom = n end)
 Label(generalPage, "players   (0 = off)", "GameFontDisable"):SetPoint("LEFT", groupFrom, "RIGHT", 6, 0)
 Tip(groupFrom, "Group buffs", {
-	"Once this many group members lack a buff, the keybind casts its group version instead: Gift of the Wild, Arcane Brilliance or a Prayer.",
-	{ "Only when you know the group spell and can cast it, reagent included.", 0.7 },
+	"From this many members missing a buff, the key casts the group version (Gift of the Wild, Arcane Brilliance, Prayer).",
+	{ "Only if you know it and have the reagent.", 0.7 },
 })
 
 local STEALTH_TIP = {
-	{ "Works through the NgcFarm_Buff key, out of combat only.", 0.7 },
-	"Poisons, weapon items and buffs: if you are not stealthed, the first press casts Stealth and the next press applies the item or buff. If that breaks Stealth, the following presses carry on without it (until combat or 30 s without an action).",
-	"Food: the press starts eating, never Stealth first. During a meal every press looks at you as you are now: eating and not stealthed, it casts only Stealth; eating and stealthed, it does nothing. A buff meal is protected until Well Fed is on; then the next press goes on (Stealth, then poisons and weapon items), even if that cuts the regeneration. A recovery meal is protected until full health or until it ends.",
-	"Already stealthed: Stealth is never cast, so it is not switched off. On cooldown: the press does nothing and the chat says when it is ready. No Stealth known or not usable (mounted, a druid out of Cat Form): actions go ahead without it.",
-	{ "If Stealth ends a meal, it is not used during meals again until /reload. /ngcbuff diag shows what it sees.", 0.7 },
+	"Not stealthed: the first press casts Stealth, the next applies the poison, item or buff.",
+	"Food: the press starts eating; while eating, a press casts only Stealth.",
+	{ "Out of combat, through the NgcFarm_Buff key.", 0.7 },
+	{ "A buff meal is protected until Well Fed is on, a recovery meal until full health or its end; then presses go on.", 0.7, more = true },
+	{ "Already stealthed: never cast again. On cooldown: the press waits (chat says when). No usable Stealth: actions go ahead without it.", 0.7, more = true },
+	{ "If Stealth ends a meal, it is skipped during meals until /reload. /ngcbuff diag shows what it sees.", 0.7, more = true },
 }
 local stealth = Check(generalPage, "Stealth before poisons, after starting to eat", function(on) ns.SetOption("stealthFirst", on) end, STEALTH_TIP)
 stealth:SetPoint("TOPLEFT", groupLabel, "BOTTOMLEFT", -4, -14)
@@ -271,9 +293,8 @@ local lock = Check(reminderPage, "Lock the reminder in place", function(on) ns.L
 	{ "Unlocked: Alt + drag moves it, and so does Blizzard's Edit Mode." })
 lock:SetPoint("TOPLEFT", iconsOnly, "BOTTOMLEFT", 0, -2)
 local reach = Check(reminderPage, "Hide missing buffs for unreachable party members", function(on) ns.SetOption("hideUnreachable", on) end, {
-	"Leaves group members out of the reminder - and the keybind passes over them - while you cannot buff them from here: out of that buff's range, out of sight, too far to be seen, offline or in another instance or phase. You and members in reach still count.",
-	"Line of sight: the game offers no check before casting. A member counts as out of sight for 10 s after a keybind cast on them failed with \"not in line of sight\".",
-	{ "Works in text and icon mode alike.", 0.7 },
+	"Skips members you cannot buff from here: out of range or sight, offline, another instance or phase.",
+	{ "Line of sight: a member counts as out of sight for 10 s after a key cast failed with \"not in line of sight\".", 0.7, more = true },
 })
 reach:SetPoint("TOPLEFT", lock, "BOTTOMLEFT", 0, -2)
 
@@ -335,15 +356,15 @@ end
 local foodLabel = ItemRow("Buff food", nil, "food",
 	function() return "Eat when " .. ns.WellFedName() .. " is missing" end, ns.BuffFoods, "No buff food in your bags",
 	function() return {
-		"The keybind eats it whenever " .. ns.WellFedName() .. " is missing or running out, in the place \"Buff food\" has in Priority.",
-		{ "Lists the foods in your bags that make you " .. ns.WellFedName() .. ".", 0.7 },
+		"Eaten when " .. ns.WellFedName() .. " is missing or running out (Priority: \"Buff food\").",
+		{ "Lists the foods in your bags that give " .. ns.WellFedName() .. ".", 0.7, more = true },
 	} end, true)
 
 local RECOVERY_TIP = {
-	"Eaten only when you ask: the \"NgcFarm Buff \226\128\148 food\" key (default Shift+R), or the \"Eat now\" modifier held with the main key. That press eats the best recovery food, before anything else. Out of combat and standing still.",
-	{ "There is no health threshold: WoW Forever hides your health from addons.", 0.7 },
-	"Food: the best plain food in your bags that only regenerates health (health and mana counts too), read from the game's own item text \"Restores X health over Y sec\". Best = most health per second, then most in total. Left out: buff food, mana-only drinks, potions, bandages, food above your level and any item whose text is not known. /ngcbuff food lists what it sees.",
-	"Protection: while that meal runs, presses never eat again and never cast a buff or apply a poison or weapon item; with the Stealth option on, one press casts Stealth. When the meal ends or is interrupted, the next press goes on.",
+	"Eats your best recovery food when asked: the food key (default Shift+R) or the Eat now modifier with the main key.",
+	{ "Out of combat, standing still. No health threshold: WoW Forever hides your health.", 0.7 },
+	{ "Food: plain food that only restores health, most per second first. Never buff food, drinks, potions, bandages or food above your level. /ngcbuff food lists it.", 0.7, more = true },
+	{ "While the meal runs, presses do nothing else (with Stealth on: one press casts Stealth).", 0.7, more = true },
 }
 local recovery = Check(itemsPage, "Recovery food (food key or Eat now modifier)", function(on) ns.SetOption("recoveryFood", on) end, RECOVERY_TIP)
 recovery:SetPoint("TOPLEFT", foodLabel, "BOTTOMLEFT", -4, -14)
@@ -373,13 +394,13 @@ weaponHeader:SetPoint("TOPLEFT", recoveryInfo, "BOTTOMLEFT", -24, -16)
 
 local Wp = ns.Weapons
 local ITEM_TIP = {
-	"The keybind applies it whenever its effect on this hand is missing or below the renew time, in the place \"Stones and oils\" has in Priority.",
-	{ "Sharpening stones on blades, weightstones on blunt weapons, oils on any weapon, fishing lures on a fishing pole. Skipped when the hand holds nothing it fits on, or none is in the bags.", 0.7 },
-	{ "A poison and a weapon item stack on one weapon in two enchant slots; each is checked on its own (/ngcbuff weapons).", 0.7 },
+	"Applied when missing or below the renew time (Priority: \"Stones and oils\").",
+	{ "Stones on blades, weightstones on blunt weapons, oils on any weapon, lures on a fishing pole.", 0.7, more = true },
+	{ "Stacks with a poison on the same weapon; each is checked on its own (/ngcbuff weapons).", 0.7, more = true },
 }
 local POISON_TIP = {
-	"The keybind applies it whenever this hand's poison is missing or below the renew time, in the place \"Weapon buffs and poisons\" has in Priority.",
-	{ "A poison holds next to a sharpening stone or an oil on the same weapon.", 0.7 },
+	"Applied when missing or below the renew time (Priority: \"Weapon buffs and poisons\").",
+	{ "Holds next to a stone or oil on the same weapon.", 0.7, more = true },
 }
 local mainItemLabel = ItemRow("Main hand item", weaponHeader, "mainItem", function() return "Apply when the main hand has none" end,
 	function() return Wp.ItemsInBags(Wp.MAIN, false) end, "No weapon items in your bags", ITEM_TIP)
@@ -439,13 +460,13 @@ local worldList = PriorityList("world", 0)
 PriorityList("instance", 236)
 
 local separate = Check(priorityPage, "Use separate priority in dungeons and raids", function(on) ns.SetOption("separatePriority", on) end, {
-	"On: dungeons and raids use the right-hand order, everywhere else the left one. Off: the left order is used everywhere.",
-	{ "Dungeons and raids are instances of type party or raid; arenas and battlegrounds are not. Checked on every keypress.", 0.7 },
+	"On: dungeons and raids use the right-hand order, elsewhere the left one.",
+	{ "Not arenas or battlegrounds.", 0.7, more = true },
 })
 separate:SetPoint("TOPLEFT", worldList, "BOTTOMLEFT", -4, -4)
 local skipFood = Check(priorityPage, "Skip buff food in dungeons and raids", function(on) ns.SetOption("skipFoodInstance", on) end, {
-	"In dungeons and raids the keybind never eats buff food, and the reminder leaves it out. Outside them buff food works as usual.",
-	{ "Recovery food is not affected. A lower place alone never skips food.", 0.7 },
+	"No buff food in dungeons and raids (key and reminder).",
+	{ "Recovery food is not affected.", 0.7 },
 })
 skipFood:SetPoint("TOPLEFT", separate, "BOTTOMLEFT", 0, -2)
 
@@ -561,9 +582,8 @@ local function GetRow(i)
 		local e = row.data and row.data.entry
 		if not e then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine("Click to change where this buff goes")
-		GameTooltip:AddLine("group, mana users, self, main hand, off hand, both hands", 0.7, 0.7, 0.7)
-		GameTooltip:AddLine("Weapon buffs need one of the hands.", 0.7, 0.7, 0.7)
+		GameTooltip:AddLine("Click to change the target")
+		GameTooltip:AddLine("Group, mana users, self, or a hand (weapon buffs)", 0.7, 0.7, 0.7)
 		GameTooltip:AddLine("Source: " .. SOURCE[e.source], 0.7, 0.7, 0.7)
 		GameTooltip:Show()
 	end)
