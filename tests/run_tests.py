@@ -535,8 +535,36 @@ def run_mini_single():
     check('mini next: no recovery notices', len(g5.chat()) == before and mini_icons(g5) == 1, g5.chat()[before:])
 
 
+def run_icons_only_removed():
+    src = ''.join(open(os.path.join(ROOT, f), encoding='utf-8').read() for f in ('Options.lua', 'Warning.lua', 'Core.lua'))
+    check('icons only: option and code gone', 'Show icons only' not in src and 'db.iconsOnly' not in src and 'iconsOnly =' not in src)
+    # Old character with icons only on, mini never switched on: mini mode, all buffs, once.
+    g = Game(MINI_SETUP + '\nNgcFarmBuffCharDB = { iconsOnly = true, remind = true }').load().login()
+    g.run('NgcFarmBuffCharDB.hideUnreachable = false; NS.UpdateWarning()')
+    check('icons only on -> mini all', g.ev('NgcFarmBuffCharDB.iconsOnly') is None and g.ev('NgcFarmBuffDB.mini.on') is True
+          and g.ev('NgcFarmBuffDB.mini.show') == 'all' and any('Show icons only' in m for m in g.chat()))
+    check('icons only on -> icons shown, reminder hidden', g.ev('NgcFarmBuffMini:IsShown()') is True and mini_icons(g) == 1
+          and g.ev('NgcFarmBuffWarning:IsShown()') is False)
+    # Mini already set up (the user's account: on, single buff): left as it is, no note.
+    g = Game(MINI_SETUP + '\nNgcFarmBuffDB = { mini = { on = true, show = "next", size = 40, pos = { "TOPLEFT", "BOTTOMLEFT", 300, 500 } } }'
+             '\nNgcFarmBuffCharDB = { iconsOnly = true }').load().login()
+    check('icons only + mini set up: mini unchanged', g.ev('NgcFarmBuffCharDB.iconsOnly') is None and g.ev('NgcFarmBuffDB.mini.show') == 'next'
+          and g.ev('NgcFarmBuffDB.mini.size') == 40 and g.ev('NgcFarmBuffDB.mini.pos[3]') == 300
+          and not any('Show icons only' in m for m in g.chat()))
+    # Off: just dropped, the text reminder as before, mini stays off.
+    g = Game(MINI_SETUP + '\nNgcFarmBuffCharDB = { iconsOnly = false, warnScale = 1.5, warnPos = { "TOP", "TOP", 0, -120 } }').load().login()
+    g.run('NgcFarmBuffCharDB.hideUnreachable = false; NS.UpdateWarning()')
+    check('icons only off: dropped, text reminder', g.ev('NgcFarmBuffCharDB.iconsOnly') is None and g.ev('NgcFarmBuffDB.mini.on') is False
+          and g.ev('NgcFarmBuffWarning:IsShown()') is True and 'Arcane Intellect' in (g.ev('NgcFarmBuffWarning.__regions[2]:GetText()') or '')
+          and g.ev('NgcFarmBuffCharDB.warnScale') == 1.5 and g.ev('NgcFarmBuffCharDB.warnPos[4]') == -120, g.ev('NgcFarmBuffWarning.__regions[2]:GetText()'))
+    # Reset and a reload never bring it back.
+    g.run('SlashCmdList.NGCFARMBUFF("reset")')
+    g2 = reload(g, MINI_SETUP)
+    check('icons only: not back after reset / reload', g2.ev('NgcFarmBuffCharDB.iconsOnly') is None)
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

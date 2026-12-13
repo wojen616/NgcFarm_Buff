@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0 (2026-12-13)
+- Removed Options > Reminder "Show icons only, one per missing buff": Mini mode ("All missing buffs" / "Single buff (next to cast)") does the same. The reminder is the text line again (icon + name, missing / time left); its size, place, lock, Edit Mode and other options are unchanged.
+- Old settings: the per-character iconsOnly entry is removed at login. A character that had it on, while Mini mode was off, gets Mini mode with all missing buffs (once, with a chat note); an existing Mini mode setup is left as it is.
+
 ## 1.5.0 (2026-12-13)
 - Mini mode shows "All missing buffs" (as before, default) or "Single buff (next to cast)": only what the key casts or applies next (Planner.NextPlanned, the key's own choice without recovery food). If the key can do nothing now (member out of range, cooldown, a watched aura), the first missing buff instead, so nothing missing goes unseen. Options > Reminder under "Mini mode", or /ngcbuff mini all | next; saved account-wide (NgcFarmBuffDB.mini.show).
 - Mini tooltip for buff food also names the food.

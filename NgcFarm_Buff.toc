@@ -2,7 +2,7 @@
 ## Title: NgcFarm_Buff
 ## Notes: NgcFarm module: casts the next missing buff, eats buff food, applies poisons and sharpening stones with one key. Based on ForeverBuff by FeuerRabe.
 ## Author: msngc; based on ForeverBuff by FeuerRabe (MIT License)
-## Version: 1.5.0
+## Version: 1.6.0
 ## Dependencies: NgcFarm
 ## OptionalDeps: EllesmereUI
 ## SavedVariables: NgcFarmBuffDB

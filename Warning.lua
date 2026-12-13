@@ -14,7 +14,6 @@ local ADDON, ns = ...
 local INTERVAL = 2
 local ICON_SIZE = 28
 local ICON_GAP = 8
-local ROW_GAP = 4   -- between the icons of the icons-only row
 
 local frame = CreateFrame("Frame", "NgcFarmBuffWarning", UIParent)
 frame:SetSize(200, ICON_SIZE)
@@ -30,23 +29,7 @@ local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 text:SetPoint("LEFT", icon, "RIGHT", ICON_GAP, 0)
 text:SetJustifyH("LEFT")
 
--- Icons for the icons-only row, made on demand, each with the time left of a
--- buff that is running out. The first one doubles as the text mode's icon.
-local icons, timers = { icon }, {}
-local function IconAt(i)
-	if not icons[i] then
-		local t = frame:CreateTexture(nil, "ARTWORK")
-		t:SetSize(ICON_SIZE, ICON_SIZE)
-		t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		icons[i] = t
-	end
-	if not timers[i] then
-		local s = frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-		s:SetPoint("BOTTOM", icons[i], "BOTTOM", 0, 1)
-		timers[i] = s
-	end
-	return icons[i], timers[i]
-end
+-- (1.6.0: the icons-only row is gone; one icon per lacking buff is mini mode, Mini.lua.)
 
 -- Blizzard's Edit Mode backdrop, the blue of its own frames there.
 local editBg = frame:CreateTexture(nil, "BACKGROUND")
@@ -203,25 +186,8 @@ end
 
 function ns.WarningEditing() return editing end
 
--- Shows the first n icons side by side and hides the rest; returns the width.
-local function Row(n)
-	for i = 1, math.max(n, #icons) do
-		local t, timer = IconAt(i)
-		if i <= n then
-			t:ClearAllPoints()
-			t:SetPoint("LEFT", frame, "LEFT", (i - 1) * (ICON_SIZE + ROW_GAP), 0)
-			t:Show()
-		else
-			t:Hide()
-		end
-		timer:SetText("")
-	end
-	return n * ICON_SIZE + (n - 1) * ROW_GAP
-end
-
 -- One icon and a line of text for the next buff in cast order.
 local function ShowText(label, left, texture)
-	Row(1)
 	icon:SetTexture(texture)
 	if left then
 		text:SetText(string.format("%s - %s left", label, FormatLeft(left)))
@@ -234,25 +200,9 @@ local function ShowText(label, left, texture)
 	frame:SetWidth(ICON_SIZE + ICON_GAP + text:GetStringWidth())
 end
 
--- One icon per lacking buff, with the time left on those running out.
-local function ShowIcons(list)
-	text:Hide()
-	frame:SetWidth(Row(#list))
-	for i, r in ipairs(list) do
-		icons[i]:SetTexture(TextureOf(r.e))
-		timers[i]:SetText(r.left and FormatLeft(r.left) or "")
-	end
-end
-
 local function ShowSample()
-	if ns.db.iconsOnly then
-		local list = {}
-		for i = 1, math.max(1, math.min(3, #ns.active)) do list[i] = { e = ns.active[i] or {} } end
-		ShowIcons(list)
-	else
-		local e = ns.active[1] or {}
-		ShowText(e.spell and C_Spell.GetSpellName(e.spell) or "NgcFarm_Buff", nil, TextureOf(e))
-	end
+	local e = ns.active[1] or {}
+	ShowText(e.spell and C_Spell.GetSpellName(e.spell) or "NgcFarm_Buff", nil, TextureOf(e))
 	frame:Show()
 end
 
@@ -295,13 +245,9 @@ function ns.UpdateWarning()
 		return
 	end
 
-	if ns.db.iconsOnly then
-		ShowIcons(list)
-	else
-		local r = list[1]
-		local name, who = ns.LackingName(r)
-		ShowText(name .. who, r.left, TextureOf(r.e))
-	end
+	local r = list[1]
+	local name, who = ns.LackingName(r)
+	ShowText(name .. who, r.left, TextureOf(r.e))
 	frame:Show()
 end
 

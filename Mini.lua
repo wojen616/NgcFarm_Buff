@@ -358,6 +358,21 @@ function Mini.SetOn(on)
 	ns.RefreshOptions()
 end
 
+-- 1.6.0 removed the reminder's "Show icons only, one per missing buff" (a row of icons in the
+-- reminder's place): mini mode with "All missing buffs" does the same. A character that still has
+-- it on gets mini mode with all missing buffs instead, once; the old setting is dropped either way.
+function Mini.FromIconsOnly()
+	local db = ns.db
+	if not db or db.iconsOnly == nil then return end
+	local was = db.iconsOnly == true
+	db.iconsOnly = nil
+	local m = Mini.Settings()
+	if was and m and not m.on then
+		m.on, m.show = true, "all"
+		ns.Print("\"Show icons only\" is now Mini mode (all missing buffs): Options > Reminder.")
+	end
+end
+
 function Mini.SetShow(show)
 	local m = Mini.Settings()
 	if not m then return end

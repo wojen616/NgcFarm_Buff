@@ -4,7 +4,7 @@
 | Feature | Was | Now |
 |---|---|---|
 | Buff list, order, targets, group buffs, threshold | ForeverBuff Scan/Button/Options | Scan.lua, Planner.lua, Options (Buffs, General) |
-| Reminder (text/icons, scale, position, lock, Edit Mode, rest/mount/taxi) | FB Remind.lua | Warning.lua (list from Planner.Lacking) |
+| Reminder (text line; icons-only row removed in 1.6.0 -> mini mode; scale, position, lock, Edit Mode, rest/mount/taxi) | FB Remind.lua | Warning.lua (list from Planner.Lacking) |
 | Mini mode: small icons, red border = missing, amber = running out, tooltip, Alt + drag / corner grip, account-wide place + size; all / single next buff (1.5.0) | new (1.4.0) | Mini.lua (same list and rules as the warning, via ns.UpdateWarning) |
 | Unreachable members hidden | ngcified hook on FB warning (text mode only) | Planner (key + warning, both modes) |
 | Buff food, go on after Well Fed | FB Food + ngcified Stealth | Food.lua + Stealth.lua |

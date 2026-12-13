@@ -34,7 +34,6 @@ ns.DEFAULTS = {
 	hideResting = false,
 	hideMounted = false,
 	warnScale = 1,
-	iconsOnly = false,
 	lockWarning = false,
 	buffTarget = false,    -- also buff a targeted friendly player outside the group
 	thank = false,         -- /thank a player outside the group who buffs you
@@ -447,6 +446,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
 		ns.db = NgcFarmBuffCharDB
 		ns.FillDefaults(ns.db)
 		ns.MovePoisons()
+		ns.Mini.FromIconsOnly()
 		ns.Priority.Order("world")
 		ns.Priority.Order("instance")
 		ns.PlaceWarning()

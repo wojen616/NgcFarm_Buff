@@ -287,11 +287,9 @@ local resting = Check(reminderPage, "Hide the reminder in rest areas", function(
 resting:SetPoint("TOPLEFT", remind, "BOTTOMLEFT", 0, -2)
 local mounted = Check(reminderPage, "Hide the reminder while mounted", function(on) ns.db.hideMounted = on; ns.UpdateWarning() end)
 mounted:SetPoint("TOPLEFT", resting, "BOTTOMLEFT", 0, -2)
-local iconsOnly = Check(reminderPage, "Show icons only, one per missing buff", function(on) ns.db.iconsOnly = on; ns.UpdateWarning() end)
-iconsOnly:SetPoint("TOPLEFT", mounted, "BOTTOMLEFT", 0, -2)
 local lock = Check(reminderPage, "Lock the reminder in place", function(on) ns.LockWarning(on) end,
 	{ "Unlocked: Alt + drag moves it, and so does Blizzard's Edit Mode." })
-lock:SetPoint("TOPLEFT", iconsOnly, "BOTTOMLEFT", 0, -2)
+lock:SetPoint("TOPLEFT", mounted, "BOTTOMLEFT", 0, -2)
 local reach = Check(reminderPage, "Hide missing buffs for unreachable party members", function(on) ns.SetOption("hideUnreachable", on) end, {
 	"Skips members you cannot buff from here: out of range or sight, offline, another instance or phase.",
 	{ "Line of sight: a member counts as out of sight for 10 s after a key cast failed with \"not in line of sight\".", 0.7, more = true },
@@ -688,7 +686,6 @@ local function Refresh()
 	remind:SetChecked(db.remind)
 	resting:SetChecked(db.hideResting)
 	mounted:SetChecked(db.hideMounted)
-	iconsOnly:SetChecked(db.iconsOnly)
 	lock:SetChecked(db.lockWarning)
 	reach:SetChecked(db.hideUnreachable)
 	size:SetValue(db.warnScale * 100)
