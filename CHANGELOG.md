@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 (2026-12-13)
+- Mini mode shows "All missing buffs" (as before, default) or "Single buff (next to cast)": only what the key casts or applies next (Planner.NextPlanned, the key's own choice without recovery food). If the key can do nothing now (member out of range, cooldown, a watched aura), the first missing buff instead, so nothing missing goes unseen. Options > Reminder under "Mini mode", or /ngcbuff mini all | next; saved account-wide (NgcFarmBuffDB.mini.show).
+- Mini tooltip for buff food also names the food.
+
 ## 1.4.0 (2026-12-13)
 - Mini mode (Options > Reminder > "Mini mode: small icons with a red border", or /ngcbuff mini): one small icon per missing buff in place of the reminder, red border = missing, amber border with time = running out. Same list and rules as the reminder (Planner), icons come and go with it.
 - Tooltip with the buff's name, who or which hand, and missing / time left.

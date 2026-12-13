@@ -488,8 +488,55 @@ def run_mini():
           and g3.ev('(select(3, NgcFarmBuffMini:GetPoint()))') == 'CENTER')
 
 
+def run_mini_single():
+    # Several things lacking: the buff for the Tank, buff food, poisons, a stone.
+    g = active(MAGE, 'NgcFarmBuffCharDB.stealthFirst = false; NgcFarmBuffCharDB.hideUnreachable = false; PARTY[1].range = true')
+    g.run('NS.Mini.SetOn(true)')
+    n = g.ev('#NS.Planner.Lacking()')
+    check('mini all: default, one icon each', g.ev('NgcFarmBuffDB.mini.show') == 'all' and n > 1 and mini_icons(g) == n, (n, mini_icons(g)))
+    g.run('NS.Mini.SetShow("next")')
+    check('mini next: one icon', mini_icons(g) == 1)
+    tip = lambda: (g.run('NS.Mini.icons[1].__scripts.OnEnter(NS.Mini.icons[1])'), g.ev('table.concat(GameTooltip.lines, "|")'))[1]
+    t = tip()
+    p = g.press()
+    check('mini next: the key\'s next action', t.startswith('Arcane Intellect') and p.startswith('spell:Arcane Intellect')
+          and ('@party1' in p) == ('Tank' in t), (t, p))
+    check('mini next: same look (red border, size)', g.ev('NS.Mini.icons[1].border.__color[2]') < 0.2 and g.ev('NS.Mini.icons[1].__width') == 32)
+    # Buffed: the next thing moves up, still one icon.
+    g.run('PARTY[1].buffs["Arcane Intellect"] = true; PLAYERBUFFS["Arcane Intellect"] = true; NS.UpdateWarning()')
+    nxt = g.ev('NS.Planner.Describe(NS.Planner.NextPlanned())')
+    t = tip()
+    check('mini next: follows the key after buffing', mini_icons(g) == 1 and nxt.startswith('food')
+          and t.startswith('Well Fed') and nxt.split(' ', 1)[1] in t, (t, nxt))
+    # The key can do nothing now (member out of range): the first lacking thing, never nothing.
+    g2 = session(MINI_SETUP).login()
+    g2.run('NgcFarmBuffCharDB.hideUnreachable = false; PARTY[1].range = false; NS.Mini.SetOn(true); NS.Mini.SetShow("next")')
+    check('mini next: key idle -> first lacking shown', g2.press() == 'none' and g2.ev('#NS.Planner.Lacking()') == 1 and mini_icons(g2) == 1)
+    g2.run('PARTY[1].buffs["Arcane Intellect"] = true; NS.UpdateWarning()')
+    check('mini next: nothing lacking -> hidden', g2.ev('NgcFarmBuffMini:IsShown()') is False)
+    g2.run('NgcFarmBuffOptions:Show()')
+    check('mini next: one sample in the options', mini_icons(g2) == 1)
+    g2.run('NgcFarmBuffOptions:Hide()')
+    # Saved account-wide: kept after reload and on another character.
+    g3 = Game(MINI_SETUP)
+    g3.G.NgcFarmBuffDB = copy_table(g3, g2, 'NgcFarmBuffDB')
+    g3.load().login()
+    check('mini next: kept after reload / other character', g3.ev('NgcFarmBuffDB.mini.show') == 'next')
+    g3.run('SlashCmdList.NGCFARMBUFF("mini all")')
+    check('slash mini all', g3.ev('NgcFarmBuffDB.mini.show') == 'all')
+    g3.run('SlashCmdList.NGCFARMBUFF("mini next")')
+    check('slash mini next', g3.ev('NgcFarmBuffDB.mini.show') == 'next')
+    g4 = Game(MINI_SETUP + '\nNgcFarmBuffDB = { mini = { on = true, show = "bogus" } }').load().login()
+    check('mini: unknown show -> all', g4.ev('NgcFarmBuffDB.mini.show') == 'all')
+    # Recovery food (modifier held) is not what the mini icon shows: no chat notice from it.
+    g5 = active(MAGE, 'NgcFarmBuffCharDB.recoveryFood = true; ITEMS[2287] = 0; NS.Mini.SetOn(true); NS.Mini.SetShow("next")')
+    before = len(g5.chat())
+    g5.run('STATE.shift = true; NS.UpdateWarning()')
+    check('mini next: no recovery notices', len(g5.chat()) == before and mini_icons(g5) == 1, g5.chat()[before:])
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

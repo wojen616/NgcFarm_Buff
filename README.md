@@ -6,7 +6,7 @@ Works on its own. Based on ForeverBuff 0.17.0 by FeuerRabe (MIT, see LICENSE) an
 
 - Settings: `/ngcbuff`, the Buff shortcut / page in NgcFarm, or the minimap button (if LibDBIcon is loaded by another addon).
 - Keys: "NgcFarm Buff — next action" and "NgcFarm Buff — food" (default Shift+R, recovery food). Set them in /ngcbuff > General or Esc > Options > Keybindings > AddOns > NgcFarm_Buff.
-- Mini mode: Options > Reminder > "Mini mode" (or `/ngcbuff mini`): one small icon with a red border per missing buff in place of the reminder. Alt + drag moves, Alt + drag on the corner grip (or the slider) resizes; with the options open no Alt is needed.
+- Mini mode: Options > Reminder > "Mini mode" (or `/ngcbuff mini`): one small icon with a red border per missing buff in place of the reminder. Alt + drag moves, Alt + drag on the corner grip (or the slider) resizes; with the options open no Alt is needed. Shows all missing buffs or only the next one the key casts (`/ngcbuff mini all | next`).
 - Saved variables: `NgcFarmBuffDB` (account: learned enchant slots, mini mode on/place/size), `NgcFarmBuffCharDB` (per character: everything else).
 - Protected actions only from the key (secure button PreClick), never from events or timers.
 

@@ -11,7 +11,14 @@ local ADDON, ns = ...
 -- Alt + drag moves the icons, Alt + drag on the corner grip resizes them; "Lock the reminder in
 -- place" locks both.
 --
--- Saved for the whole account in NgcFarmBuffDB.mini = { on, size, pos }, so another character or
+-- What it shows (1.5.0), NgcFarmBuffDB.mini.show:
+--   "all"   one icon per lacking thing, in the key's order (default);
+--   "next"  one icon: what the key casts or applies next (Planner.NextPlanned). When the key has
+--           nothing it can do now (member out of range, spell on cooldown, a watched aura), the
+--           first lacking thing instead, as the text reminder shows it, so nothing missing goes
+--           unseen.
+--
+-- Saved for the whole account in NgcFarmBuffDB.mini = { on, size, pos, show }, so another character or
 -- a /reload starts where the last one left off. pos = { "TOPLEFT", "BOTTOMLEFT", x, y }: the top
 -- left corner from the bottom left of the screen, so the icons grow to the right and down.
 
@@ -33,6 +40,7 @@ function Mini.Settings()
 	local size = tonumber(m.size) or Mini.DEFAULT
 	m.size = math.max(Mini.MIN, math.min(Mini.MAX, math.floor(size + 0.5)))
 	m.on = m.on and true or false
+	if m.show ~= "next" then m.show = "all" end
 	return m
 end
 
@@ -116,6 +124,7 @@ local function ShowTooltip(self)
 		GameTooltip:AddLine(SAMPLE_HINT, 0.6, 0.6, 0.6, true)
 	else
 		if who ~= "" then GameTooltip:AddLine((who:gsub("^ ", "")), 0.8, 0.8, 0.8) end
+		if r.e.food then GameTooltip:AddLine(C_Item.GetItemNameByID(r.e.food) or "?", 0.8, 0.8, 0.8) end
 		if r.left then
 			GameTooltip:AddLine(ns.FormatLeft(r.left) .. " left", EXPIRING[1], EXPIRING[2], EXPIRING[3])
 		else
@@ -280,9 +289,33 @@ end)
 --  Update (called by ns.UpdateWarning)
 -------------------------------------------------------------------------------
 
+-- The key's next action as an entry of the list (its time left, when the list has it).
+local function NextEntry(list)
+	local a = ns.Planner.NextPlanned()
+	if not a then return list[1] end
+	local r
+	if a.kind == "buff" or a.imbue then
+		r = { e = { spell = a.spell }, unit = a.unit or "player", slot = a.imbue and a.slot or nil }
+		for _, x in ipairs(list) do
+			if x.e == a.entry and (x.slot == r.slot) and (a.imbue or x.unit == a.unit) then r.left = x.left break end
+		end
+	elseif a.kind == "food" then
+		r = { e = { food = a.item }, unit = "player" }
+		for _, x in ipairs(list) do if x.e.food then r.left = x.left break end end
+	else
+		r = { e = { item = a.item }, slot = a.slot }
+		for _, x in ipairs(list) do
+			if x.e.item == a.item and x.slot == a.slot then r.left = x.left break end
+		end
+	end
+	return r
+end
+Mini.NextEntry = NextEntry
+
 local function Sample()
 	local list = {}
-	for i = 1, math.max(1, math.min(3, #(ns.active or {}))) do
+	local n = (Mini.Settings().show == "next") and 1 or 3
+	for i = 1, math.max(1, math.min(n, #(ns.active or {}))) do
 		list[i] = { e = (ns.active and ns.active[i]) or {}, unit = "player", sample = true }
 	end
 	return list
@@ -300,6 +333,8 @@ function Mini.Update(list)
 	local placing = Preview() or (ns.WarningEditing and ns.WarningEditing())
 	if not list or #list == 0 then
 		list = placing and Sample() or nil
+	elseif Mini.Settings().show == "next" then
+		list = { NextEntry(list) }
 	end
 	if not list then
 		wipe(shown)
@@ -319,6 +354,14 @@ function Mini.SetOn(on)
 	if not m then return end
 	m.on = on and true or false
 	Mini.Place()
+	ns.UpdateWarning()
+	ns.RefreshOptions()
+end
+
+function Mini.SetShow(show)
+	local m = Mini.Settings()
+	if not m then return end
+	m.show = (show == "next") and "next" or "all"
 	ns.UpdateWarning()
 	ns.RefreshOptions()
 end

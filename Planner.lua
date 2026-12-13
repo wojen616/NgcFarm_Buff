@@ -54,12 +54,18 @@ end
 -- The next action, or nil and a reason: "skipped" when only buff food was due and it is skipped
 -- in dungeons and raids. Every check is made afresh.
 function P.Next()
+	local rec = ns.Recovery.Due()
+	if rec then return { kind = "recovery", category = "recovery", item = rec.id, forced = true } end
+	return P.NextPlanned()
+end
+
+-- The same without recovery food (asked for only with a modifier on a keypress): what the key
+-- casts or applies next. No side effects, so the mini icons can ask any time.
+function P.NextPlanned()
 	local db = ns.db
 	local minLeft = db.minLeft or 0
 	local Pr = ns.Priority
 	local order = Pr.Order(Pr.Context())
-	local rec = ns.Recovery.Due()
-	if rec then return { kind = "recovery", category = "recovery", item = rec.id, forced = true } end
 	local buff = BuffAction()
 	if buff then return buff end
 	local skipped = false

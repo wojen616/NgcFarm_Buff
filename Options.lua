@@ -321,8 +321,16 @@ local mini = Check(reminderPage, "Mini mode: small icons with a red border", fun
 	{ "On/off, place and size are saved for the whole account.", 0.7, more = true },
 })
 mini:SetPoint("TOPLEFT", reach, "BOTTOMLEFT", 0, -48)
+local miniAll = Check(reminderPage, "All missing buffs", function() ns.Mini.SetShow("all") end,
+	{ "One icon for each missing or expiring buff, in the order the key takes them." })
+miniAll:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 20, -2)
+local miniNext = Check(reminderPage, "Single buff (next to cast)", function() ns.Mini.SetShow("next") end, {
+	"Only the buff the key casts or applies next.",
+	{ "If the key can do nothing now (out of range, cooldown, a watched aura), the first missing buff instead.", 0.7, more = true },
+})
+miniNext:SetPoint("TOPLEFT", miniAll, "BOTTOMLEFT", 0, -2)
 local miniSizeLabel = Label(reminderPage, "Mini icon size")
-miniSizeLabel:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 4, -14)
+miniSizeLabel:SetPoint("TOPLEFT", miniNext, "BOTTOMLEFT", -16, -14)
 local miniSize = CreateFrame("Slider", nil, reminderPage, "MinimalSliderTemplate")
 miniSize:SetWidth(160)
 miniSize:SetPoint("LEFT", miniSizeLabel, "RIGHT", 12, 0)
@@ -688,6 +696,8 @@ local function Refresh()
 	local m = ns.Mini.Settings()
 	if m then
 		mini:SetChecked(m.on)
+		miniAll:SetChecked(m.show == "all")
+		miniNext:SetChecked(m.show == "next")
 		miniSize:SetValue(m.size)
 		miniSizeValue:SetText(m.size .. " px")
 	end
