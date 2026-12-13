@@ -516,7 +516,8 @@ credits:SetJustifyH("LEFT")
 
 local header = Label(buffsPage, "Ticked buffs are cast from top to bottom", "GameFontNormal")
 header:SetPoint("TOPLEFT", 16, -4)
-local headerHint = Label(buffsPage, "The arrows move a buff up or down. \"party\": also on party members, off = only on yourself. "
+local headerHint = Label(buffsPage, "The arrows move a buff up or down. \"Only on self\" ticked: that buff goes only on you; "
+	.. "unticked: also on party members (group or mana users, the button next to it). "
 	.. "Weapon imbues go in the Priority tab's \"Weapon buffs\" place.", "GameFontDisableSmall")
 -- Wrapped to the window's width (it ran past the edge on one line); the list starts below it.
 headerHint:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
@@ -581,6 +582,9 @@ local function CycleTarget(e)
 	ns.Rebuild()
 end
 
+-- "Only on self" (1.8.0) is the inverse of the 1.7.0 "party" tick; both are db.partyOff[key].
+function ns.SetOnlySelf(e, on) ns.SetParty(e, not on) end
+
 function ns.SetParty(e, on)
 	ns.db.partyOff[e.key] = (not on) or nil
 	if on and ns.db.target[e.key] == "self" then ns.db.target[e.key] = nil end
@@ -626,20 +630,20 @@ local function GetRow(i)
 	row.target = CreateFrame("Button", nil, row)
 	row.target:SetHeight(ROW_H)
 	row.target:SetPoint("RIGHT", row.up, "LEFT", -6, 0)
-	-- "party" tick, only on buffs that can go on party members.
+	-- "Only on self" tick, only on buffs that can go on party members (1.8.0; was "party").
 	row.partyLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	row.partyLabel:SetText("party")
+	row.partyLabel:SetText("Only on self")
 	row.partyLabel:SetPoint("RIGHT", row.target, "LEFT", -10, 0)
 	row.party = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
 	row.party:SetSize(20, 20)
 	row.party:SetPoint("RIGHT", row.partyLabel, "LEFT", -1, 0)
-	row.party:SetHitRectInsets(0, -34, 0, 0)
+	row.party:SetHitRectInsets(0, -72, 0, 0)
 	row.party:SetScript("OnClick", function(self)
-		if row.data and row.data.entry then ns.SetParty(row.data.entry, self:GetChecked() and true or false) end
+		if row.data and row.data.entry then ns.SetOnlySelf(row.data.entry, self:GetChecked() and true or false) end
 	end)
-	Tip(row.party, "Party", {
-		"Ticked: cast on party members too. Unticked: only on yourself.",
-		{ "Group versions (Gift, Prayer, Arcane Brilliance) follow it: only with party ticked.", 0.7, more = true },
+	Tip(row.party, "Only on self", {
+		"Ticked: only on you. Unticked: also on party members.",
+		{ "Group versions (Gift, Prayer, Arcane Brilliance) only while unticked.", 0.7, more = true },
 	})
 	if skin then skin.Checkbox(row.party, CHECK_SKIN) end
 	row.target:SetNormalFontObject("GameFontNormalSmall")
@@ -650,7 +654,7 @@ local function GetRow(i)
 		if not e then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine("Click to change the target")
-		GameTooltip:AddLine(e.partyCapable and "Group or mana users. Only yourself: untick \"party\"."
+		GameTooltip:AddLine(e.partyCapable and "Group or mana users. Only yourself: tick \"Only on self\"."
 			or "Group, mana users, self, or a hand (weapon buffs)", 0.7, 0.7, 0.7)
 		GameTooltip:AddLine("Source: " .. SOURCE[e.source], 0.7, 0.7, 0.7)
 		GameTooltip:Show()
@@ -677,7 +681,7 @@ local function RefreshRows()
 		row.check:SetChecked(e ~= nil and not ns.db.disabled[e.key])
 		if e then
 			if e.partyCapable then
-				row.party:SetChecked(e.party)
+				row.party:SetChecked(not e.party)
 				row.party:Show()
 				row.partyLabel:Show()
 				row.target:SetEnabled(e.party)

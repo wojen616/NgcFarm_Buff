@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0 (2026-12-13)
+- The per-buff tick is now "Only on self" (was "party", inverted): ticked = only on you, unticked (default, also for new buffs) = also on party members by the target button (group / mana users). Only on buffs that can go on party members.
+- Saved as before (NgcFarmBuffCharDB.partyOff[key] = true means only on self), so 1.7.0 choices keep their behaviour with no migration; an old "self" target still becomes "Only on self".
+- Buffs tab description explains it and wraps to the window's width.
+
 ## 1.7.0 (2026-12-13)
 - Buffs tab: the description under "Ticked buffs are cast from top to bottom" wraps to the window's width instead of running past its edge; the list starts below it.
 - New "party" tick on every buff that can go on party members (Fortitude, Arcane Intellect, Mark of the Wild, Blessings, ...): ticked = also on party members (as before), unticked = only on yourself. Self-only buffs (Inner Fire, armors, shouts) and weapon imbues have none. Saved per buff per character (NgcFarmBuffCharDB.partyOff[key]); key, reminder and mini icons follow it; group versions only with party ticked.

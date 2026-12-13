@@ -209,8 +209,9 @@ function ns.Resolve()
 		if fam then
 			for _, a in ipairs(fam.ids) do list[#list + 1] = a end
 		end
-		-- Party (1.7.0): a buff that can go on others ("any"/"mana" by nature) has a "party"
-		-- tick in the options; off = db.partyOff[key], cast on the player only. A choice of
+		-- A buff that can go on others ("any"/"mana" by nature) has an "Only on self" tick in the
+		-- options (1.8.0; 1.7.0 showed it inverted as "party"): db.partyOff[key] = true, cast on
+		-- the player only. Unticked by default. A choice of
 		-- "self" made earlier with the target button is the same thing and moves over to it.
 		local partyCapable = target == "any" or target == "mana"
 		local chosen = ns.db.target[key]

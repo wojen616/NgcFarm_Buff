@@ -588,7 +588,7 @@ PLAYERBUFFS["Mage Armor"] = true'''
     # Options: checkbox only on the party buff, header wrapped to the window.
     g.run('NgcFarmBuffOptions:Show(); NS.ShowOptionsTab(1); NS.RefreshOptions()')
     rows = g.ev(PARTY_ROWS)
-    check('party: checkbox only where it can go on party', 'Arcane Intellect=on' in rows and 'Mage Armor=none' in rows, rows)
+    check('only on self: checkbox only where it can go on party, unticked', 'Arcane Intellect=off' in rows and 'Mage Armor=none' in rows, rows)
     hint = g.ev(r'''(function() for _, f in ipairs(ALL_FRAMES) do for _, r in ipairs(rawget(f, "__regions") or {}) do
       local t = rawget(r, "__text")
       if type(t) == "string" and t:find("arrows move") then
@@ -597,13 +597,14 @@ PLAYERBUFFS["Mage Armor"] = true'''
         return tostring(right) .. "," .. tostring(rawget(r, "__wrap")) end end end end)()''')
     check('buffs tab: description wraps to the window width', hint == 'true,true', hint)
     # Untick: only on yourself; the Tank is not buffed or warned about.
-    g.run('for _, e in ipairs(NS.active) do if e.key == "arcaneint" then NS.SetParty(e, false) end end')
+    g.run('for _, f in ipairs(ALL_FRAMES) do if rawget(f, "party") and rawget(f, "data") and f.data.entry and f.data.entry.key == "arcaneint" then '
+          'f.party:SetChecked(true); f.party.__scripts.OnClick(f.party) end end')
     check('party off: saved per buff', g.ev('NgcFarmBuffCharDB.partyOff.arcaneint') is True and e('arcaneint', 'target') == 'self')
     check('party off: Tank skipped by key and reminder', g.press() == 'none' and g.ev('#NS.Planner.Lacking()') == 0)
     g.run('PLAYERBUFFS["Arcane Intellect"] = nil')
     check('party off: still cast on yourself', g.press() == 'spell:Arcane Intellect@player')
     g.run('PLAYERBUFFS["Arcane Intellect"] = true; NS.RefreshOptions()')
-    check('party off: checkbox unticked, target shows self', 'Arcane Intellect=off' in g.ev(PARTY_ROWS))
+    check('only on self: ticked, target shows self', 'Arcane Intellect=on' in g.ev(PARTY_ROWS))
     # Kept after a reload; ticking again goes back to the group target chosen before.
     g.run('NgcFarmBuffCharDB.target.arcaneint = "mana"; NS.Rebuild()')
     g2 = reload(g, setup)
