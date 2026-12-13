@@ -162,7 +162,7 @@ local function Find()
 	return ns.Planner.Lacking()
 end
 
-local function FormatLeft(sec)
+function ns.FormatLeft(sec)
 	sec = math.floor(sec)
 	if sec >= 60 then
 		return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
@@ -170,10 +170,38 @@ local function FormatLeft(sec)
 	return sec .. "s"
 end
 
-local function TextureOf(e)
+local FormatLeft = ns.FormatLeft
+
+function ns.TextureOf(e)
 	if e.food or e.item then return C_Item.GetItemIconByID(e.food or e.item) end
 	return e.spell and C_Spell.GetSpellTexture(e.spell) or 134400  -- question mark
 end
+local TextureOf = ns.TextureOf
+
+-- What one lacking entry is called, and on whom or which hand: "Arcane Intellect on Tank".
+-- Shared by the text line and the mini icons' tooltips.
+function ns.LackingName(r)
+	local e = r.e
+	local name
+	if e.food then
+		name = ns.WellFedName()
+	elseif e.item then
+		name = C_Item.GetItemNameByID(e.item) or "?"
+	else
+		name = e.spell and C_Spell.GetSpellName(e.spell) or "?"
+	end
+	local who
+	if r.slot then
+		who = (r.slot == ns.OFF_HAND) and " (off hand)" or " (main hand)"
+	elseif r.unit then
+		who = UnitIsUnit(r.unit, "player") and "" or (" on " .. (UnitName(r.unit) or "?"))
+	else
+		who = ""
+	end
+	return name, who
+end
+
+function ns.WarningEditing() return editing end
 
 -- Shows the first n icons side by side and hides the rest; returns the width.
 local function Row(n)
@@ -228,18 +256,25 @@ local function ShowSample()
 	frame:Show()
 end
 
+-- With mini mode on (Mini.lua) the mini icons take the warning's place: same list, same rules
+-- for when it shows; this frame then stays hidden.
 function ns.UpdateWarning()
+	local Mini = ns.Mini
 	-- Before login nothing is known yet.
 	if not ns.db or not ns.IsActive() then
 		frame:Hide()
+		Mini.Update(nil)
 		return
 	end
+	local mini = Mini.On()
 	if editing then
-		ShowSample()
+		if mini then frame:Hide() else ShowSample() end
+		Mini.Update(nil)
 		return
 	end
 	if InCombatLockdown() or ns.AurasHidden() then
 		frame:Hide()
+		Mini.Update(nil)
 		return
 	end
 
@@ -247,8 +282,15 @@ function ns.UpdateWarning()
 	local list = Find()
 	ns.SetBrokerCount(#list)
 	-- No spell can be cast during a taxi flight, so the warning waits for the landing.
-	if #list == 0 or not ns.db.remind or (ns.db.hideResting and IsResting())
-		or (ns.db.hideMounted and IsMounted()) or UnitOnTaxi("player") then
+	local off = not ns.db.remind or (ns.db.hideResting and IsResting())
+		or (ns.db.hideMounted and IsMounted()) or UnitOnTaxi("player")
+	if mini then
+		frame:Hide()
+		Mini.Update(not off and list or nil)
+		return
+	end
+	Mini.Update(nil)
+	if #list == 0 or off then
 		frame:Hide()
 		return
 	end
@@ -257,22 +299,8 @@ function ns.UpdateWarning()
 		ShowIcons(list)
 	else
 		local r = list[1]
-		local e, unit, slot = r.e, r.unit, r.slot
-		local name
-		if e.food then
-			name = ns.WellFedName()
-		elseif e.item then
-			name = C_Item.GetItemNameByID(e.item) or "?"
-		else
-			name = C_Spell.GetSpellName(e.spell) or "?"
-		end
-		local who
-		if slot then
-			who = (slot == ns.OFF_HAND) and " (off hand)" or " (main hand)"
-		else
-			who = UnitIsUnit(unit, "player") and "" or (" on " .. (UnitName(unit) or "?"))
-		end
-		ShowText(name .. who, r.left, TextureOf(e))
+		local name, who = ns.LackingName(r)
+		ShowText(name .. who, r.left, TextureOf(r.e))
 	end
 	frame:Show()
 end

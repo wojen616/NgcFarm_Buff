@@ -313,6 +313,33 @@ size:SetScript("OnValueChanged", function(_, value)
 	if ns.db and value / 100 ~= ns.db.warnScale then ns.ScaleWarning(value / 100) end
 end)
 
+-- Mini mode (Mini.lua): saved for the whole account.
+local mini = Check(reminderPage, "Mini mode: small icons with a red border", function(on) ns.Mini.SetOn(on) end, {
+	"One small icon per missing buff, in place of the reminder above. Same buffs, same rules.",
+	"Move: Alt + drag. Resize: Alt + drag the corner, or the slider.",
+	{ "While this window is open they show (samples if nothing is missing) and move without Alt. Clicks on them never cast anything.", 0.7, more = true },
+	{ "On/off, place and size are saved for the whole account.", 0.7, more = true },
+})
+mini:SetPoint("TOPLEFT", reach, "BOTTOMLEFT", 0, -48)
+local miniSizeLabel = Label(reminderPage, "Mini icon size")
+miniSizeLabel:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 4, -14)
+local miniSize = CreateFrame("Slider", nil, reminderPage, "MinimalSliderTemplate")
+miniSize:SetWidth(160)
+miniSize:SetPoint("LEFT", miniSizeLabel, "RIGHT", 12, 0)
+miniSize:SetMinMaxValues(ns.Mini.MIN, ns.Mini.MAX)
+miniSize:SetValueStep(2)
+local miniSizeValue = Label(reminderPage, "")
+miniSizeValue:SetPoint("LEFT", miniSize, "RIGHT", 8, 0)
+miniSize:SetScript("OnValueChanged", function(_, value)
+	value = math.floor(value + 0.5)
+	miniSizeValue:SetText(value .. " px")
+	local m = ns.Mini.Settings()
+	if m and value ~= m.size then ns.Mini.SetSize(value) end
+end)
+local miniReset = Button(reminderPage, "Reset place", 100, function() ns.Mini.ResetPosition() end)
+miniReset:SetPoint("TOPLEFT", miniSizeLabel, "BOTTOMLEFT", -4, -14)
+Tip(miniReset, "Reset place", { "Mini icons back to their default place above the middle of the screen." })
+
 -------------------------------------------------------------------------------
 --  Items: buff food, recovery food, weapon items and poisons
 -------------------------------------------------------------------------------
@@ -658,6 +685,12 @@ local function Refresh()
 	reach:SetChecked(db.hideUnreachable)
 	size:SetValue(db.warnScale * 100)
 	sizeValue:SetText(math.floor(db.warnScale * 100 + 0.5) .. "%")
+	local m = ns.Mini.Settings()
+	if m then
+		mini:SetChecked(m.on)
+		miniSize:SetValue(m.size)
+		miniSizeValue:SetText(m.size .. " px")
+	end
 
 	for field, btn in pairs(itemButtons) do btn:SetText(db[field] and ItemLabel(db[field]) or NONE) end
 	local isRogue = select(2, UnitClass("player")) == "ROGUE" or db.mainPoison or db.offPoison
@@ -707,6 +740,9 @@ end
 
 ns.RefreshOptions = Refresh
 f:SetScript("OnShow", Refresh)
+-- Open options let the mini icons be placed (samples, no Alt needed); closed, they go back.
+f:HookScript("OnShow", function() ns.UpdateWarning() end)
+f:SetScript("OnHide", function() ns.UpdateWarning() end)
 
 local zone = CreateFrame("Frame")
 zone:RegisterEvent("PLAYER_ENTERING_WORLD")

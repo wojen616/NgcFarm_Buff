@@ -57,3 +57,19 @@ function UnitNameUnmodified(u) return UnitName(u) end
 GameFontHighlight = "GameFontHighlight"
 LibStub = nil
 MenuUtil = { CreateContextMenu = function() end }
+
+-- Mini mode (1.4.0): frame geometry, cursor, mouse flags.
+MOCK_METHODS.GetFrameLevel = function() return 1 end
+MOCK_METHODS.GetLeft = function(self) return self.__left end
+MOCK_METHODS.GetTop = function(self) return self.__top end
+MOCK_METHODS.SetSize = function(self, w, h) self.__width = w; self.__height = h end
+MOCK_METHODS.GetHeight = function(self) return self.__height or 28 end
+MOCK_METHODS.SetColorTexture = function(self, r, g, b, a) self.__color = { r, g, b, a } end
+MOCK_METHODS.SetMouseClickEnabled = function(self, v) self.__click = v and true or false end
+MOCK_METHODS.EnableMouse = function(self, v) self.__mouse = v and true or false end
+MOCK_METHODS.StartMoving = function(self) self.__movingNow = true end
+MOCK_METHODS.StopMovingOrSizing = function(self) self.__movingNow = false end
+MOCK_METHODS.IsOwned = function() return false end
+CURSOR_X = 0
+function GetCursorPosition() return CURSOR_X, 0 end
+UIParent.GetEffectiveScale = function() return 1 end

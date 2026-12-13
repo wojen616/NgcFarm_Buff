@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 (2026-12-13)
+- Mini mode (Options > Reminder > "Mini mode: small icons with a red border", or /ngcbuff mini): one small icon per missing buff in place of the reminder, red border = missing, amber border with time = running out. Same list and rules as the reminder (Planner), icons come and go with it.
+- Tooltip with the buff's name, who or which hand, and missing / time left.
+- Alt + drag moves, Alt + drag on the corner grip resizes (16-64 px; also a slider). With the options window open (samples when nothing is missing) or in Edit Mode no Alt is needed. "Lock the reminder in place" locks it too. Plain frames: a click never casts or uses anything, and without Alt clicks pass through.
+- On/off, place and size saved account-wide (NgcFarmBuffDB.mini): the same on every character and after /reload. /ngcbuff mini on | off | <size> | reset.
+
 ## 1.3.0 (2026-12-10)
 - Shorter option tooltips; details under Shift ("Shift: details", Shift redraws the open tooltip):
   Stealth (meal protection, cooldown, /reload rule), Recovery food / Eat now (which food, what a

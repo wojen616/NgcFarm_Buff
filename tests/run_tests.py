@@ -1,6 +1,6 @@
 """NgcFarm_Buff tests: start on existing settings and on a clean install, keybindings, the planner
 and the button (food, Stealth, poisons, stones, recovery food), settings saving, warning, module,
-options.
+options, mini mode.
 
     pip install lupa
     python3 -I tests/run_tests.py
@@ -394,8 +394,102 @@ def run_food_key():
     check('next key unchanged', g.press() == 'item:item:8364')
 
 
+MINI_SETUP = OLD_OFF + MAGE + 'PLAYERBUFFS["Arcane Intellect"] = true; PARTY[1].range = true'
+
+
+def mini_icons(g):
+    return g.ev('(function() local n = 0 for _, b in ipairs(NS.Mini.icons) do if b:IsShown() then n = n + 1 end end return n end)()')
+
+
+NOTHING_SECURE = r'''(function()
+  for _, x in ipairs(NS.Mini.icons) do
+    if rawget(x, '__template') or x.__scripts.OnClick or x.__scripts.PreClick then return false end
+  end
+  return rawget(NgcFarmBuffMini, '__template') == nil and rawget(NS.Mini.grip, '__template') == nil
+end)()'''
+
+
+def run_mini():
+    g = session(MINI_SETUP).login()
+    g.run('NgcFarmBuffCharDB.hideUnreachable = false; NS.UpdateWarning()')
+    check('mini: off by default, warning as before', g.ev('NgcFarmBuffDB.mini.on') is False
+          and g.ev('NgcFarmBuffWarning:IsShown()') is True and g.ev('NgcFarmBuffMini:IsShown()') is False)
+    lacking = g.ev('#NS.Planner.Lacking()')
+    g.run('NS.Mini.SetOn(true)')
+    check('mini on: icons instead of the warning', g.ev('NgcFarmBuffMini:IsShown()') is True
+          and g.ev('NgcFarmBuffWarning:IsShown()') is False and lacking == 1 and mini_icons(g) == lacking, (lacking, mini_icons(g)))
+    b = 'NS.Mini.icons[1]'
+    check('mini: red border when missing', g.ev(b + '.border.__color[1]') == 1 and g.ev(b + '.border.__color[2]') < 0.2)
+    check('mini: icon texture from the buff', g.ev(b + '.tex:GetTexture()') is not None)
+    check('mini: default size', g.ev('NgcFarmBuffDB.mini.size') == 32 and g.ev(b + '.__width') == 32)
+    g.run(b + '.__scripts.OnEnter(' + b + ')')
+    tip = g.ev('table.concat(GameTooltip.lines, "|")')
+    check('mini: tooltip names the buff', tip.startswith('Arcane Intellect') and 'Tank' in tip and 'Missing' in tip, tip)
+    # Several lacking: one icon each, amber with time for the expiring one.
+    g.run('NS.Mini.Update({ { e = { spell = 1459 }, unit = "player" }, { e = { spell = 467 }, unit = "player", left = 30 },'
+          ' { e = { item = 8364 }, unit = "player" } })')
+    check('mini: one icon per lacking buff, compact row', mini_icons(g) == 3 and g.ev('NgcFarmBuffMini.__width') == 3 * 32 + 2 * 3)
+    check('mini: amber border + time when running out', g.ev('NS.Mini.icons[2].border.__color[2]') > 0.5
+          and g.ev('NS.Mini.icons[2].timer:GetText()') == '30s' and g.ev('NS.Mini.icons[1].timer:GetText()') == '')
+    check('mini: nothing secure, no click action', g.ev(NOTHING_SECURE) is True)
+    g.run('NS.UpdateWarning()')
+    check('mini: clicks go through without Alt', g.ev(b + '.__click') is False and g.ev(b + '.__mouse') is True
+          and g.ev('NS.Mini.grip:IsShown()') is False)
+    g.run(b + '.__scripts.OnDragStart(' + b + ')')
+    check('mini: no drag without Alt', not g.ev('rawget(NgcFarmBuffMini, "__movingNow")'))
+    g.run('STATE.alt = true; FireEvent("MODIFIER_STATE_CHANGED", "LALT", 1)')
+    check('mini: Alt takes the mouse, shows the grip', g.ev(b + '.__click') is True and g.ev('NS.Mini.grip:IsShown()') is True)
+    g.run('NgcFarmBuffMini.__left = 300; NgcFarmBuffMini.__top = 500')
+    g.run(b + '.__scripts.OnDragStart(' + b + '); ' + b + '.__scripts.OnDragStop(' + b + ')')
+    check('mini: Alt + drag saves the place (account)', g.ev('table.concat(NgcFarmBuffDB.mini.pos, ",")') == 'TOPLEFT,BOTTOMLEFT,300,500')
+    check('mini: size from drag, clamped', g.ev('NS.Mini.SizeFromDrag(32, 30, 1)') == 62 and g.ev('NS.Mini.SizeFromDrag(32, 500, 3)') == 64
+          and g.ev('NS.Mini.SizeFromDrag(32, -500, 1)') == 16 and g.ev('NS.Mini.SizeFromDrag(32, 30, 3)') == 42)
+    g.run('CURSOR_X = 0; local gr = NS.Mini.grip; gr.__scripts.OnMouseDown(gr, "LeftButton"); CURSOR_X = 8; '
+          'gr.__scripts.OnUpdate(gr); gr.__scripts.OnMouseUp(gr, "LeftButton")')
+    check('mini: grip resizes and saves', g.ev('NgcFarmBuffDB.mini.size') == 40 and g.ev(b + '.__width') == 40, g.ev('NgcFarmBuffDB.mini.size'))
+    g.run('NS.Mini.SetSize(20)')
+    check('mini: size from the options slider', g.ev('NgcFarmBuffDB.mini.size') == 20 and g.ev(b + '.__width') == 20)
+    g.run('NS.Mini.SetSize(40)')
+    # Locked: neither move nor resize, even with Alt.
+    g.run('NgcFarmBuffCharDB.lockWarning = true; FireEvent("MODIFIER_STATE_CHANGED", "LALT", 1)')
+    check('mini: locked ignores Alt', g.ev(b + '.__click') is False and g.ev('NS.Mini.Grab()') is False)
+    g.run('NgcFarmBuffCharDB.lockWarning = false; STATE.alt = false')
+    # Combat and "reminder off" hide it, like the warning.
+    g.run('STATE.combat = true; NS.UpdateWarning()')
+    check('mini: hidden in combat', g.ev('NgcFarmBuffMini:IsShown()') is False)
+    g.run('STATE.combat = false; NgcFarmBuffCharDB.remind = false; NS.UpdateWarning()')
+    check('mini: follows "show reminder"', g.ev('NgcFarmBuffMini:IsShown()') is False)
+    g.run('NgcFarmBuffCharDB.remind = true; NS.UpdateWarning()')
+    check('mini: back after combat', g.ev('NgcFarmBuffMini:IsShown()') is True)
+    # Buffed: the icon goes away.
+    g.run('PARTY[1].buffs["Arcane Intellect"] = true; NS.UpdateWarning()')
+    check('mini: gone once buffed', g.ev('NgcFarmBuffMini:IsShown()') is False)
+    # Options open: samples to place, movable without Alt.
+    g.run('NgcFarmBuffOptions:Show()')
+    check('mini: samples while options are open', g.ev('NgcFarmBuffMini:IsShown()') is True and mini_icons(g) >= 1
+          and g.ev(b + '.sample') is True and g.ev(b + '.__click') is True)
+    g.run('NgcFarmBuffOptions:Hide(); NgcFarmBuffOptions.__scripts.OnHide(NgcFarmBuffOptions)')
+    check('mini: samples gone with the options', g.ev('NgcFarmBuffMini:IsShown()') is False)
+    # Another character / reload: on, place and size kept (account-wide).
+    g2 = Game(MINI_SETUP)
+    g2.G.NgcFarmBuffDB = copy_table(g2, g, 'NgcFarmBuffDB')
+    g2.load().login()
+    check('mini: kept on another character and after reload', g2.ev('NS.Mini.On()') is True and g2.ev('NgcFarmBuffDB.mini.size') == 40
+          and g2.ev('table.concat({ NgcFarmBuffMini:GetPoint() }, ",", 3)') == 'BOTTOMLEFT,300,500')
+    for cmd in ('mini 50', 'mini 999', 'mini reset', 'mini off'):
+        g2.run(f'SlashCmdList.NGCFARMBUFF("{cmd}")')
+    check('slash mini: size clamped, reset, off', g2.ev('NgcFarmBuffDB.mini.size') == 64 and g2.ev('NgcFarmBuffDB.mini.pos') is None
+          and g2.ev('NgcFarmBuffDB.mini.on') is False)
+    g2.run('NgcFarmBuffCharDB.hideUnreachable = false; NS.UpdateWarning()')
+    check('mini off: warning back', g2.ev('NgcFarmBuffWarning:IsShown()') is True and g2.ev('NgcFarmBuffMini:IsShown()') is False)
+    # Bad saved values do not break it.
+    g3 = Game(MINI_SETUP + '\nNgcFarmBuffDB = { mini = { on = true, size = "x", pos = { "TOPLEFT" } } }').load().login()
+    check('mini: bad saved values -> defaults', g3.ev('NgcFarmBuffDB.mini.size') == 32
+          and g3.ev('(select(3, NgcFarmBuffMini:GetPoint()))') == 'CENTER')
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

@@ -17,6 +17,7 @@ local ADDON, ns = ...
 --   Planner.lua           THE choice of the next action, for button and warning alike
 --   Button.lua            the secure button and its keybinding
 --   Warning.lua           the reminder on screen
+--   Mini.lua              mini mode: small icons with a red border in the warning's place
 --   KeyBind.lua           the two keybindings: options, defaults, conflicts, status
 --   Options.lua           the settings window; Module.lua: NgcFarm page and shortcut
 
@@ -267,6 +268,7 @@ local HELP = {
 	"/ngcbuff watch <id>     warn about a buff from an item or place, again to stop",
 	"/ngcbuff rebuff <s>     renew below <s> seconds, 0 = only missing",
 	"/ngcbuff warn on | off  show or hide the warning",
+	"/ngcbuff mini [on | off | <16-64> | reset]  mini icons instead of the warning",
 	"/ngcbuff stealth on | off  Stealth before poisons, after starting to eat",
 	"/ngcbuff reach on | off    hide warnings for unreachable party members",
 	"/ngcbuff food [on | off | shift | ctrl | alt | none]  recovery food",
@@ -317,6 +319,23 @@ local function Cmd(input)
 		end
 		ns.UpdateWarning()
 		ns.RefreshOptions()
+	elseif cmd == "mini" then
+		local M, n = ns.Mini, tonumber(arg)
+		if arg == "on" or arg == "off" or arg == "" then
+			local on = (arg == "") and not M.On() or arg == "on"
+			M.SetOn(on)
+			ns.Print(on and "Mini icons on: Alt + drag moves them, Alt + drag on the corner resizes."
+				or "Mini icons off: the warning is back.")
+		elseif arg == "reset" then
+			M.ResetPosition()
+			ns.Print("Mini icons back to their default place.")
+		elseif n then
+			M.SetSize(n)
+			ns.RefreshOptions()
+			ns.Print("Mini icon size " .. M.Settings().size .. ".")
+		else
+			ns.Print("Usage: /ngcbuff mini on | off | <16-64> | reset")
+		end
 	elseif cmd == "stealth" then
 		if arg == "on" or arg == "off" then ns.SetOption("stealthFirst", arg == "on") end
 		ns.Print("Stealth before poisons, after starting to eat: " .. (ns.db.stealthFirst and "on." or "off."))
@@ -428,6 +447,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
 		ns.Priority.Order("world")
 		ns.Priority.Order("instance")
 		ns.PlaceWarning()
+		ns.Mini.Place()
 	elseif event == "PLAYER_LOGIN" then
 		ns.mode = "active"
 		ns.Keys.OnLogin()
