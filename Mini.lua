@@ -377,8 +377,8 @@ function Mini.SetShow(show)
 	local m = Mini.Settings()
 	if not m then return end
 	m.show = (show == "next") and "next" or "all"
+	ns.RefreshOptions()   -- first: the options show the choice even if the update below fails
 	ns.UpdateWarning()
-	ns.RefreshOptions()
 end
 
 function Mini.SetSize(size)

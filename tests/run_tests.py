@@ -629,8 +629,42 @@ PLAYERBUFFS["Mage Armor"] = true'''
     check('target button: group / mana users only', seq == ['mana', 'any', 'mana'], seq)
 
 
+RADIOS = r'''(function()
+  local out = {}
+  for _, f in ipairs(ALL_FRAMES) do
+    local l = rawget(f, "label")
+    local t = l and rawget(l, "__text")
+    if t == "All missing buffs" or t == "Single buff (next to cast)" then out[t] = f end
+  end
+  return out
+end)()'''
+
+
+def run_mini_radio():
+    g = active(MAGE, 'NgcFarmBuffCharDB.stealthFirst = false; NgcFarmBuffCharDB.hideUnreachable = false; PARTY[1].range = true')
+    g.run('NS.Mini.SetOn(true); NgcFarmBuffOptions:Show(); NS.ShowOptionsTab(2); NS.RefreshOptions()')
+    g.run('RB = ' + RADIOS)
+    state = lambda: (g.ev('RB["All missing buffs"]:GetChecked()'), g.ev('RB["Single buff (next to cast)"]:GetChecked()'),
+                     g.ev('NgcFarmBuffDB.mini.show'), mini_icons(g))
+    # A click as WoW does it: the button flips its own tick first, then OnClick runs.
+    click = lambda name: g.run(f'local b = RB["{name}"]; b:SetChecked(not b:GetChecked()); b.__scripts.OnClick(b)')
+    n = g.ev('#NS.Planner.Lacking()')
+    check('radio: default all selected', state() == (True, False, 'all', n) and n > 1, state())
+    check('radio: radio look', g.ev('RB["All missing buffs"]:GetCheckedTexture().__tex') == 'Interface\\Buttons\\UI-RadioButton')
+    click('Single buff (next to cast)')
+    check('radio: single selected, icons follow', state() == (False, True, 'next', 1), state())
+    click('Single buff (next to cast)')
+    check('radio: clicking the selected one keeps it', state() == (False, True, 'next', 1), state())
+    click('All missing buffs')
+    check('radio: back to all, icons follow', state() == (True, False, 'all', n), state())
+    click('All missing buffs')
+    check('radio: never none selected', state() == (True, False, 'all', n), state())
+    g.run('SlashCmdList.NGCFARMBUFF("mini next")')
+    check('radio: slash keeps the buttons in step', state() == (False, True, 'next', 1), state())
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party, run_mini_radio):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

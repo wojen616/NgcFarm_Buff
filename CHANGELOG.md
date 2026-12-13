@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.0 (2026-12-13)
+- Mini mode "All missing buffs" / "Single buff (next to cast)" are radio buttons: a click selects that option, clicking the selected one keeps it, exactly one is always selected (set at once on click, not only on the next refresh). Same saved value (NgcFarmBuffDB.mini.show) and default (all); the icons switch at once.
+
 ## 1.8.0 (2026-12-13)
 - The per-buff tick is now "Only on self" (was "party", inverted): ticked = only on you, unticked (default, also for new buffs) = also on party members by the target button (group / mana users). Only on buffs that can go on party members.
 - Saved as before (NgcFarmBuffCharDB.partyOff[key] = true means only on self), so 1.7.0 choices keep their behaviour with no migration; an old "self" target still becomes "Only on self".

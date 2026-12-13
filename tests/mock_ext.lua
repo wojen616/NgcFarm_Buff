@@ -88,3 +88,11 @@ MOCK_METHODS.SetPoint = function(self, ...)
   table.insert(rawget(self, "__points"), {...})
 end
 MOCK_METHODS.SetWordWrap = function(self, v) self.__wrap = v end
+
+-- Radio buttons (1.9.0): button textures.
+for _, kind in ipairs({ "Normal", "Pushed", "Checked", "Highlight" }) do
+  MOCK_METHODS["Set" .. kind .. "Texture"] = function(self, path)
+    local t = CreateFrame("Texture"); t.__tex = path; rawset(self, "__" .. kind, t)
+  end
+  MOCK_METHODS["Get" .. kind .. "Texture"] = function(self) return rawget(self, "__" .. kind) end
+end

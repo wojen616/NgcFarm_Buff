@@ -319,16 +319,43 @@ local mini = Check(reminderPage, "Mini mode: small icons with a red border", fun
 	{ "On/off, place and size are saved for the whole account.", 0.7, more = true },
 })
 mini:SetPoint("TOPLEFT", reach, "BOTTOMLEFT", 0, -48)
-local miniAll = Check(reminderPage, "All missing buffs", function() ns.Mini.SetShow("all") end,
+-- What the mini icons show: one of two, as radio buttons (1.9.0). A click always selects its
+-- option - clicking the selected one keeps it - and both buttons are set at once, not only on
+-- the next refresh, so there is never a moment with neither selected.
+local RADIO = "Interface\\Buttons\\UI-RadioButton"
+local miniShow = {}
+local function SelectShow(value)
+	for v, rb in pairs(miniShow) do rb:SetChecked(v == value) end
+end
+local function Radio(text, value, tip)
+	local rb = Check(reminderPage, text, function()
+		SelectShow(value)
+		ns.Mini.SetShow(value)
+	end, tip)
+	rb:SetSize(16, 16)
+	rb:SetNormalTexture(RADIO)
+	rb:GetNormalTexture():SetTexCoord(0, 0.25, 0, 1)
+	rb:SetPushedTexture(RADIO)
+	rb:GetPushedTexture():SetTexCoord(0, 0.25, 0, 1)
+	rb:SetCheckedTexture(RADIO)
+	rb:GetCheckedTexture():SetTexCoord(0.25, 0.5, 0, 1)
+	rb:SetHighlightTexture(RADIO, "ADD")
+	rb:GetHighlightTexture():SetTexCoord(0.5, 0.75, 0, 1)
+	rb.label:ClearAllPoints()
+	rb.label:SetPoint("LEFT", rb, "RIGHT", 8, 0)
+	miniShow[value] = rb
+	return rb
+end
+local miniAll = Radio("All missing buffs", "all",
 	{ "One icon for each missing or expiring buff, in the order the key takes them." })
-miniAll:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 20, -2)
-local miniNext = Check(reminderPage, "Single buff (next to cast)", function() ns.Mini.SetShow("next") end, {
+miniAll:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 24, -6)
+local miniNext = Radio("Single buff (next to cast)", "next", {
 	"Only the buff the key casts or applies next.",
 	{ "If the key can do nothing now (out of range, cooldown, a watched aura), the first missing buff instead.", 0.7, more = true },
 })
-miniNext:SetPoint("TOPLEFT", miniAll, "BOTTOMLEFT", 0, -2)
+miniNext:SetPoint("TOPLEFT", miniAll, "BOTTOMLEFT", 0, -8)
 local miniSizeLabel = Label(reminderPage, "Mini icon size")
-miniSizeLabel:SetPoint("TOPLEFT", miniNext, "BOTTOMLEFT", -16, -14)
+miniSizeLabel:SetPoint("TOPLEFT", miniNext, "BOTTOMLEFT", -20, -16)
 local miniSize = CreateFrame("Slider", nil, reminderPage, "MinimalSliderTemplate")
 miniSize:SetWidth(160)
 miniSize:SetPoint("LEFT", miniSizeLabel, "RIGHT", 12, 0)
@@ -744,8 +771,7 @@ local function Refresh()
 	local m = ns.Mini.Settings()
 	if m then
 		mini:SetChecked(m.on)
-		miniAll:SetChecked(m.show == "all")
-		miniNext:SetChecked(m.show == "next")
+		SelectShow(m.show)
 		miniSize:SetValue(m.size)
 		miniSizeValue:SetText(m.size .. " px")
 	end
