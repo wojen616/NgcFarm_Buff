@@ -73,3 +73,18 @@ MOCK_METHODS.IsOwned = function() return false end
 CURSOR_X = 0
 function GetCursorPosition() return CURSOR_X, 0 end
 UIParent.GetEffectiveScale = function() return 1 end
+
+-- Options layout checks (1.7.0): every frame made, every anchor set.
+ALL_FRAMES = {}
+local baseCreateFrame = CreateFrame
+function CreateFrame(...)
+  local o = baseCreateFrame(...)
+  ALL_FRAMES[#ALL_FRAMES + 1] = o
+  return o
+end
+MOCK_METHODS.SetPoint = function(self, ...)
+  self.__point = {...}
+  rawset(self, "__points", rawget(self, "__points") or {})
+  table.insert(rawget(self, "__points"), {...})
+end
+MOCK_METHODS.SetWordWrap = function(self, v) self.__wrap = v end

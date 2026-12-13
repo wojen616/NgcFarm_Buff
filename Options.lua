@@ -516,8 +516,15 @@ credits:SetJustifyH("LEFT")
 
 local header = Label(buffsPage, "Ticked buffs are cast from top to bottom", "GameFontNormal")
 header:SetPoint("TOPLEFT", 16, -4)
-local headerHint = Label(buffsPage, "The arrows move a buff up or down. Weapon imbues go in the Priority tab's \"Weapon buffs\" place.", "GameFontDisableSmall")
+local headerHint = Label(buffsPage, "The arrows move a buff up or down. \"party\": also on party members, off = only on yourself. "
+	.. "Weapon imbues go in the Priority tab's \"Weapon buffs\" place.", "GameFontDisableSmall")
+-- Wrapped to the window's width (it ran past the edge on one line); the list starts below it.
 headerHint:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
+headerHint:SetPoint("RIGHT", buffsPage, "RIGHT", -16, 0)
+headerHint:SetJustifyH("LEFT")
+headerHint:SetWordWrap(true)
+header:SetPoint("RIGHT", buffsPage, "RIGHT", -16, 0)
+header:SetJustifyH("LEFT")
 
 local scroll = CreateFrame("ScrollFrame", "NgcFarmBuffOptionsScroll", buffsPage, "ScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", headerHint, "BOTTOMLEFT", 0, -8)
@@ -560,12 +567,23 @@ local function Toggle(data, on)
 	ns.Rebuild()
 end
 
+-- A buff that can go on party members cycles group <-> mana users; "only yourself" is its party
+-- tick. Others cycle through every target, as before.
+local PARTY_ORDER = { "any", "mana" }
 local function CycleTarget(e)
-	local nextTarget = TARGET_ORDER[1]
-	for i, t in ipairs(TARGET_ORDER) do
-		if t == e.target then nextTarget = TARGET_ORDER[i % #TARGET_ORDER + 1] break end
+	local order = e.partyCapable and PARTY_ORDER or TARGET_ORDER
+	local current = e.partyCapable and e.groupTarget or e.target
+	local nextTarget = order[1]
+	for i, t in ipairs(order) do
+		if t == current then nextTarget = order[i % #order + 1] break end
 	end
 	ns.db.target[e.key] = nextTarget
+	ns.Rebuild()
+end
+
+function ns.SetParty(e, on)
+	ns.db.partyOff[e.key] = (not on) or nil
+	if on and ns.db.target[e.key] == "self" then ns.db.target[e.key] = nil end
 	ns.Rebuild()
 end
 
@@ -608,6 +626,22 @@ local function GetRow(i)
 	row.target = CreateFrame("Button", nil, row)
 	row.target:SetHeight(ROW_H)
 	row.target:SetPoint("RIGHT", row.up, "LEFT", -6, 0)
+	-- "party" tick, only on buffs that can go on party members.
+	row.partyLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	row.partyLabel:SetText("party")
+	row.partyLabel:SetPoint("RIGHT", row.target, "LEFT", -10, 0)
+	row.party = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+	row.party:SetSize(20, 20)
+	row.party:SetPoint("RIGHT", row.partyLabel, "LEFT", -1, 0)
+	row.party:SetHitRectInsets(0, -34, 0, 0)
+	row.party:SetScript("OnClick", function(self)
+		if row.data and row.data.entry then ns.SetParty(row.data.entry, self:GetChecked() and true or false) end
+	end)
+	Tip(row.party, "Party", {
+		"Ticked: cast on party members too. Unticked: only on yourself.",
+		{ "Group versions (Gift, Prayer, Arcane Brilliance) follow it: only with party ticked.", 0.7, more = true },
+	})
+	if skin then skin.Checkbox(row.party, CHECK_SKIN) end
 	row.target:SetNormalFontObject("GameFontNormalSmall")
 	row.target:SetHighlightFontObject("GameFontHighlightSmall")
 	row.target:SetScript("OnClick", function() if row.data and row.data.entry then CycleTarget(row.data.entry) end end)
@@ -616,14 +650,15 @@ local function GetRow(i)
 		if not e then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine("Click to change the target")
-		GameTooltip:AddLine("Group, mana users, self, or a hand (weapon buffs)", 0.7, 0.7, 0.7)
+		GameTooltip:AddLine(e.partyCapable and "Group or mana users. Only yourself: untick \"party\"."
+			or "Group, mana users, self, or a hand (weapon buffs)", 0.7, 0.7, 0.7)
 		GameTooltip:AddLine("Source: " .. SOURCE[e.source], 0.7, 0.7, 0.7)
 		GameTooltip:Show()
 	end)
 	row.target:SetScript("OnLeave", GameTooltip_Hide)
 	row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-	row.name:SetPoint("RIGHT", row.target, "LEFT", -6, 0)
+	row.name:SetPoint("RIGHT", row.party, "LEFT", -6, 0)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
 	rows[i] = row
@@ -641,7 +676,17 @@ local function RefreshRows()
 		row.name:SetText((d.name or ("Spell " .. d.id)) .. rank)
 		row.check:SetChecked(e ~= nil and not ns.db.disabled[e.key])
 		if e then
-			row.target:SetText(TARGET_LABEL[e.target] or e.target)
+			if e.partyCapable then
+				row.party:SetChecked(e.party)
+				row.party:Show()
+				row.partyLabel:Show()
+				row.target:SetEnabled(e.party)
+			else
+				row.party:Hide()
+				row.partyLabel:Hide()
+				row.target:SetEnabled(true)
+			end
+			row.target:SetText(e.partyCapable and not e.party and "|cff909090self|r" or TARGET_LABEL[e.target] or e.target)
 			row.target:SetWidth(row.target:GetFontString():GetStringWidth() + 4)
 			row.target:Show()
 			row.up:SetEnabled(i > 1)
@@ -649,6 +694,8 @@ local function RefreshRows()
 			row.up:Show()
 			row.down:Show()
 		else
+			row.party:Hide()
+			row.partyLabel:Hide()
 			row.target:Hide()
 			row.up:Hide()
 			row.down:Hide()

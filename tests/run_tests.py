@@ -563,8 +563,73 @@ def run_icons_only_removed():
     check('icons only: not back after reset / reload', g2.ev('NgcFarmBuffCharDB.iconsOnly') is None)
 
 
+PARTY_ROWS = r'''(function()
+  local out = {}
+  for _, f in ipairs(ALL_FRAMES) do
+    local p = rawget(f, "party")
+    if p and rawget(f, "data") and f:IsShown() then
+      out[#out + 1] = f.data.name .. "=" .. (p:IsShown() and (p:GetChecked() and "on" or "off") or "none")
+    end
+  end
+  table.sort(out)
+  return table.concat(out, ",")
+end)()'''
+
+
+def run_party():
+    setup = MINI_SETUP + '''
+SPELLBOOK[#SPELLBOOK + 1] = { id = 6117, name = "Mage Armor" }; STATE.known[6117] = true; SPELLNAMES[6117] = "Mage Armor"
+PLAYERBUFFS["Mage Armor"] = true'''
+    g = session(setup).login()
+    g.run('NgcFarmBuffCharDB.hideUnreachable = false')
+    e = lambda key, f: g.ev(f'(function() for _, e in ipairs(NS.active) do if e.key == "{key}" then return e.{f} end end end)()')
+    check('party: group buff can go on party, armor cannot', e('arcaneint', 'partyCapable') is True and e('magearmor', 'partyCapable') is False)
+    check('party: ticked by default, casts on the Tank', e('arcaneint', 'party') is True and g.press() == 'spell:Arcane Intellect@party1')
+    # Options: checkbox only on the party buff, header wrapped to the window.
+    g.run('NgcFarmBuffOptions:Show(); NS.ShowOptionsTab(1); NS.RefreshOptions()')
+    rows = g.ev(PARTY_ROWS)
+    check('party: checkbox only where it can go on party', 'Arcane Intellect=on' in rows and 'Mage Armor=none' in rows, rows)
+    hint = g.ev(r'''(function() for _, f in ipairs(ALL_FRAMES) do for _, r in ipairs(rawget(f, "__regions") or {}) do
+      local t = rawget(r, "__text")
+      if type(t) == "string" and t:find("arrows move") then
+        local right = false
+        for _, p in ipairs(rawget(r, "__points") or {}) do if p[1] == "RIGHT" then right = true end end
+        return tostring(right) .. "," .. tostring(rawget(r, "__wrap")) end end end end)()''')
+    check('buffs tab: description wraps to the window width', hint == 'true,true', hint)
+    # Untick: only on yourself; the Tank is not buffed or warned about.
+    g.run('for _, e in ipairs(NS.active) do if e.key == "arcaneint" then NS.SetParty(e, false) end end')
+    check('party off: saved per buff', g.ev('NgcFarmBuffCharDB.partyOff.arcaneint') is True and e('arcaneint', 'target') == 'self')
+    check('party off: Tank skipped by key and reminder', g.press() == 'none' and g.ev('#NS.Planner.Lacking()') == 0)
+    g.run('PLAYERBUFFS["Arcane Intellect"] = nil')
+    check('party off: still cast on yourself', g.press() == 'spell:Arcane Intellect@player')
+    g.run('PLAYERBUFFS["Arcane Intellect"] = true; NS.RefreshOptions()')
+    check('party off: checkbox unticked, target shows self', 'Arcane Intellect=off' in g.ev(PARTY_ROWS))
+    # Kept after a reload; ticking again goes back to the group target chosen before.
+    g.run('NgcFarmBuffCharDB.target.arcaneint = "mana"; NS.Rebuild()')
+    g2 = reload(g, setup)
+    g2.run('NgcFarmBuffCharDB.hideUnreachable = false')
+    check('party off: kept after reload', g2.ev('NgcFarmBuffCharDB.partyOff.arcaneint') is True and g2.press() == 'none')
+    g2.run('for _, e in ipairs(NS.active) do if e.key == "arcaneint" then NS.SetParty(e, true) end end')
+    check('party on again: group target kept (mana users)', g2.ev('NgcFarmBuffCharDB.partyOff.arcaneint') is None
+          and g2.ev('(function() for _, e in ipairs(NS.active) do if e.key == "arcaneint" then return e.target end end end)()') == 'mana'
+          and g2.press() == 'spell:Arcane Intellect@party1')
+    # Older settings: "self" chosen with the target button becomes party off, same behaviour.
+    g3 = Game(setup + '\nNgcFarmBuffCharDB = { target = { arcaneint = "self", magearmor = "self" }, disabled = {}, order = { "magearmor", "arcaneint" } }').load().login()
+    g3.run('NgcFarmBuffCharDB.hideUnreachable = false')
+    check('old target self -> party off', g3.ev('NgcFarmBuffCharDB.partyOff.arcaneint') is True and g3.ev('NgcFarmBuffCharDB.target.arcaneint') is None
+          and g3.ev('NgcFarmBuffCharDB.target.magearmor') == 'self' and g3.press() == 'none'
+          and g3.ev('NgcFarmBuffCharDB.order[1]') == 'magearmor')
+    # Target button on a party buff: group <-> mana users only.
+    g4 = session(setup).login()
+    g4.run('NgcFarmBuffOptions:Show(); NS.ShowOptionsTab(1); NS.RefreshOptions()')
+    click = r'''(function() for _, f in ipairs(ALL_FRAMES) do if rawget(f, "party") and rawget(f, "data") and f.data.entry and f.data.entry.key == "arcaneint" then
+      f.target.__scripts.OnClick(f.target) return NgcFarmBuffCharDB.target.arcaneint end end end)()'''
+    seq = [g4.ev(click) for _ in range(3)]
+    check('target button: group / mana users only', seq == ['mana', 'any', 'mana'], seq)
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

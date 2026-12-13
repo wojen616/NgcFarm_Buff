@@ -41,6 +41,7 @@ ns.DEFAULTS = {
 	minimap = {},          -- LibDBIcon's record (position, hide)
 	disabled = {},         -- [buff key] = true
 	target = {},           -- [buff key] = "any" | "mana" | "self" | "mainhand" | "offhand" | "bothhands"
+	partyOff = {},         -- [buff key] = true: a buff that can go on party members, cast only on yourself
 	custom = {},           -- extra spell ids added in the options or with /ngcbuff add
 	order = {},            -- buff keys in the cast order set in the options
 	watch = {},            -- aura ids only the warning watches
