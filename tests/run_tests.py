@@ -6,8 +6,8 @@ options, mini mode.
     python3 -I tests/run_tests.py
 
 Runs the addon's own files against a mock of the WoW API (tests/mock.lua + mock_ext.lua). The
-saved variables in tests/fixtures are real ones from ForeverBuff 0.16.3 / ngcified 1.4.0 (only to
-check that their presence changes nothing).
+sample saved variables in tests/fixtures (settings only, in the format of ForeverBuff 0.16.3 /
+ngcified 1.4.0) check that their presence changes nothing.
 """
 import os
 import sys
@@ -41,8 +41,8 @@ OLD_OFF = r'''
 ADDONS.ForeverBuff = { installed = true, loaded = false, enabled = false, version = "0.17.0" }
 ADDONS.ForeverBuff_ngcified = { installed = true, loaded = false, enabled = false, version = "1.5.1" }
 '''
-REAL_SV = fixture('ForeverBuff_Ngc.lua') + '\n' + fixture('ForeverBuff_ngcified_Ngc.lua') + '\n' \
-    + fixture('ForeverBuff_ngcified_account.lua')
+REAL_SV = fixture('ForeverBuff_sample.lua') + '\n' + fixture('ForeverBuff_ngcified_sample.lua') + '\n' \
+    + fixture('ForeverBuff_ngcified_sample_account.lua')
 
 # A rogue with two daggers, the user's food and poisons, a stone and a recovery food in the bags.
 ROGUE = r'''
