@@ -221,15 +221,20 @@ local function Refused(hand, item)
 end
 
 -- Whether the item should go on the hand now. Returns true and the seconds left (nil = missing),
--- or false and why not.
-function W.Due(hand, item, minLeft)
+-- or false and why not. absent: the same question for an item NOT in the bags (would be due if it
+-- were there), for the reminder's "not in bags" state.
+function W.Due(hand, item, minLeft, absent)
 	item = ItemId(item)
 	local class = item and ClassOf(item)
 	if not class then return false, "not a weapon item" end
 	local fits, why = W.Fits(item, hand)
 	if not fits then return false, why end
-	if C_Item.GetItemCount(item) == 0 then return false, "not in bags" end
-	if not C_Item.IsUsableItem(item) then return false, "not usable" end
+	if absent then
+		if C_Item.GetItemCount(item) > 0 then return false, "in bags" end
+	else
+		if C_Item.GetItemCount(item) == 0 then return false, "not in bags" end
+		if not C_Item.IsUsableItem(item) then return false, "not usable" end
+	end
 	if class == "stone" and W.noStack and W.Pick(hand, "poison") then return false, "does not stack with the poison here" end
 	if Refused(hand, item) then return false, "refused by the game" end
 	local p = pending[hand]
@@ -252,6 +257,25 @@ function ns.WeaponItemDue(hand, minLeft, which)
 	if not id then return nil end
 	local due, left = W.Due(hand, id, minLeft)
 	if due then return id, left end
+end
+
+-- The pick of this hand when it would be due but is not in the bags: shown as "not in bags",
+-- never replaced by another item.
+function ns.WeaponItemShort(hand, minLeft, which)
+	local id = W.Pick(hand, which)
+	if not id then return nil end
+	local due, left = W.Due(hand, id, minLeft, true)
+	if due then return id, left end
+end
+
+-- The weapon items of the hand's "item" pick (stones, weightstones, oils, lures; no poisons) in
+-- the bags that fit the weapon in that hand now.
+function W.FittingItems(hand)
+	local out = {}
+	for _, id in ipairs(W.ItemsInBags(hand, false)) do
+		if W.Fits(id, hand) then out[#out + 1] = id end
+	end
+	return out
 end
 
 -------------------------------------------------------------------------------

@@ -136,12 +136,15 @@ local function Lacking(e, below, group)
 end
 
 -- Every lacking thing, in the order the keybind would take it, each as
--- { e = entry, unit, left (nil = missing), slot, item, food, category }.
+-- { e = entry, unit, left (nil = missing), slot, item, food, category, short }.
+-- After them (1.10.0) the chosen items that are due but not in the bags, short = true: the key
+-- passes them over (nothing is ever swapped in), so they come last and the first entry is still
+-- what the next keypress does.
 function P.Lacking()
 	local db = ns.db
 	local below = db.minLeft or 0
 	local group = ns.Units()
-	local buffs, weapons, list = {}, {}, {}
+	local buffs, weapons, list, short = {}, {}, {}, {}
 	local function Note(into, e, lacking, u, l, s)
 		if lacking then into[#into + 1] = { e = e, unit = u, left = l, slot = s } end
 	end
@@ -166,18 +169,23 @@ function P.Lacking()
 			if food and not Pr.SkipFood() then
 				list[#list + 1] = { e = { food = food }, unit = "player", left = left, category = "food" }
 			end
-		elseif c == "weapon" then
-			for _, r in ipairs(weapons) do r.category = "weapon"; list[#list + 1] = r end
-			for _, hand in ipairs(ns.Weapons.HANDS) do
-				local item, left = ns.WeaponItemDue(hand, below, "poison")
-				if item then list[#list + 1] = { e = { item = item }, left = left, slot = hand, category = "weapon" } end
+			food, left = ns.FoodShort(below)
+			if food and not Pr.SkipFood() then
+				short[#short + 1] = { e = { food = food }, unit = "player", left = left, category = "food", short = true }
 			end
-		elseif c == "stone" then
+		elseif c == "weapon" or c == "stone" then
+			local which = (c == "weapon") and "poison" or "item"
+			if c == "weapon" then
+				for _, r in ipairs(weapons) do r.category = "weapon"; list[#list + 1] = r end
+			end
 			for _, hand in ipairs(ns.Weapons.HANDS) do
-				local item, left = ns.WeaponItemDue(hand, below, "item")
-				if item then list[#list + 1] = { e = { item = item }, left = left, slot = hand, category = "stone" } end
+				local item, left = ns.WeaponItemDue(hand, below, which)
+				if item then list[#list + 1] = { e = { item = item }, left = left, slot = hand, category = c } end
+				item, left = ns.WeaponItemShort(hand, below, which)
+				if item then short[#short + 1] = { e = { item = item }, left = left, slot = hand, category = c, short = true } end
 			end
 		end
 	end
+	for _, r in ipairs(short) do list[#list + 1] = r end
 	return list
 end

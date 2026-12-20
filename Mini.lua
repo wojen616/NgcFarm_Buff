@@ -5,9 +5,10 @@ local ADDON, ns = ...
 -- the same rules for combat, rest areas, mounts and taxis), or nil when nothing is to be shown.
 -- Red border = missing, amber border with the time left = running out.
 --
--- Plain frames, nothing secure: a click on an icon does nothing at all, so moving and resizing
--- can never cast or use anything. Clicks go through to the world unless Alt is held, the options
--- window is open or Blizzard's Edit Mode is on; the mouse is still seen for the tooltips.
+-- Plain frames, nothing secure: a click never casts or uses anything. Clicks go through to the
+-- world unless Alt is held, the options window is open or Blizzard's Edit Mode is on, or the icon
+-- is a buff food, poison or weapon item: a click (no Alt, no drag) there opens the item picker
+-- (ns.Picker, Warning.lua, 1.10.0). The mouse is still seen for the tooltips.
 -- Alt + drag moves the icons, Alt + drag on the corner grip resizes them; "Lock the reminder in
 -- place" locks both.
 --
@@ -125,19 +126,24 @@ local function ShowTooltip(self)
 	else
 		if who ~= "" then GameTooltip:AddLine((who:gsub("^ ", "")), 0.8, 0.8, 0.8) end
 		if r.e.food then GameTooltip:AddLine(C_Item.GetItemNameByID(r.e.food) or "?", 0.8, 0.8, 0.8) end
-		if r.left then
+		if r.short then
+			GameTooltip:AddLine("Not in bags", MISSING[1], MISSING[2], MISSING[3])
+		elseif r.left then
 			GameTooltip:AddLine(ns.FormatLeft(r.left) .. " left", EXPIRING[1], EXPIRING[2], EXPIRING[3])
 		else
 			GameTooltip:AddLine("Missing", MISSING[1], MISSING[2], MISSING[3])
 		end
+		local hint = ns.Picker.Hint(r)
+		if hint then GameTooltip:AddLine(hint, 0.6, 0.6, 0.6) end
 	end
 	GameTooltip:Show()
 end
 
 local function Mouse(b)
-	-- Clicks pass through unless a drag can start; the pointer still brings up the tooltip.
+	-- Clicks pass through unless a drag can start or the icon has an item picker; the pointer
+	-- still brings up the tooltip.
 	b:EnableMouse(true)
-	if b.SetMouseClickEnabled then b:SetMouseClickEnabled(Grab()) end
+	if b.SetMouseClickEnabled then b:SetMouseClickEnabled((Grab() or b.pick) and true or false) end
 	if b.SetMouseMotionEnabled then b:SetMouseMotionEnabled(true) end
 end
 
@@ -152,8 +158,15 @@ local function IconAt(i)
 	b.timer = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	b.timer:SetPoint("BOTTOM", b, "BOTTOM", 0, 2)
 	b:RegisterForDrag("LeftButton")
-	b:SetScript("OnDragStart", function()
+	b:SetScript("OnMouseDown", function(self) self.dragged = false end)
+	-- A click without Alt and without a drag chooses the item; never uses it.
+	b:SetScript("OnMouseUp", function(self, button)
+		if button ~= "LeftButton" or self.dragged or moving or IsAltKeyDown() then return end
+		if self.pick and self.entry then ns.Picker.Open(self, self.entry) end
+	end)
+	b:SetScript("OnDragStart", function(self)
 		if not Grab() then return end
+		self.dragged = true
 		moving = true
 		frame:StartMoving()
 	end)
@@ -187,13 +200,16 @@ local function Layout(size)
 			b.tex:SetPoint("TOPLEFT", border, -border)
 			b.tex:SetPoint("BOTTOMRIGHT", -border, border)
 			b.tex:SetTexture(ns.TextureOf(r.e))
+			if b.tex.SetDesaturated then b.tex:SetDesaturated(r.short and true or false) end
 			local c = r.left and EXPIRING or MISSING
 			b.border:SetColorTexture(c[1], c[2], c[3], 1)
 			b.timer:SetText(r.left and ns.FormatLeft(r.left) or "")
 			b.entry, b.sample = r, r.sample and true or false
+			b.pick = ns.Picker.SpecFor(r) and true or false
+			Mouse(b)
 			b:Show()
 		else
-			b.entry = nil
+			b.entry, b.pick = nil, false
 			b:Hide()
 		end
 	end
@@ -300,10 +316,10 @@ local function NextEntry(list)
 			if x.e == a.entry and (x.slot == r.slot) and (a.imbue or x.unit == a.unit) then r.left = x.left break end
 		end
 	elseif a.kind == "food" then
-		r = { e = { food = a.item }, unit = "player" }
+		r = { e = { food = a.item }, unit = "player", category = "food" }
 		for _, x in ipairs(list) do if x.e.food then r.left = x.left break end end
 	else
-		r = { e = { item = a.item }, slot = a.slot }
+		r = { e = { item = a.item }, slot = a.slot, category = a.category }
 		for _, x in ipairs(list) do
 			if x.e.item == a.item and x.slot == a.slot then r.left = x.left break end
 		end

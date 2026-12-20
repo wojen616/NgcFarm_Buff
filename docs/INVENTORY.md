@@ -5,6 +5,7 @@
 |---|---|---|
 | Buff list, order, targets, group buffs, threshold | ForeverBuff Scan/Button/Options | Scan.lua, Planner.lua, Options (Buffs, General) |
 | Reminder (text line; icons-only row removed in 1.6.0 -> mini mode; scale, position, lock, Edit Mode, rest/mount/taxi) | FB Remind.lua | Warning.lua (list from Planner.Lacking) |
+| Item picker on reminder icons: buff food / poison per hand / stone-oil per hand fitting the weapon, None; "not in bags" state (1.10.0) | new | Warning.lua (ns.Picker), Mini.lua, Planner.Lacking (short entries), Food.FoodShort, Weapons.WeaponItemShort / FittingItems |
 | Mini mode: small icons, red border = missing, amber = running out, tooltip, Alt + drag / corner grip, account-wide place + size; all / single next buff (1.5.0) | new (1.4.0) | Mini.lua (same list and rules as the warning, via ns.UpdateWarning) |
 | "Only on self" tick per buff (only buffs that can go on others; was "party" in 1.7.0; old target "self" migrates) | new (1.7.0, 1.8.0) | Scan.lua Add (partyOff -> target "self"), Options.lua rows |
 | Unreachable members hidden | ngcified hook on FB warning (text mode only) | Planner (key + warning, both modes) |

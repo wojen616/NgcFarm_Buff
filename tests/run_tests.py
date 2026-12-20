@@ -663,8 +663,130 @@ def run_mini_radio():
     check('radio: slash keeps the buttons in step', state() == (False, True, 'next', 1), state())
 
 
+# 1.10.0: a click on a reminder icon opens the item picker for that kind of item.
+PICKER_BAGS = r"""
+ITEMS[4457] = 3; ITEMS[3241] = 4; ITEMS[20744] = 1
+BAGORDER = { 8364, 8926, 8984, 2871, 2287, 4457, 3241, 20744 }
+FOODS[4457] = { use = "Restores 552 health over 21 sec.  If you spend at least 10 seconds eating you will become well fed and gain 6 Stamina and Spirit for 15 min.", spell = 433 }
+"""
+MENU_CAPTURE = r"""
+MENU = nil; MENUS = 0
+MenuUtil.CreateContextMenu = function(owner, gen)
+  local root = { items = {} }
+  function root:CreateTitle(t) table.insert(self.items, { title = t }) end
+  function root:CreateRadio(t, is, set, v) table.insert(self.items, { text = t, is = is, set = set, value = v }) end
+  gen(owner, root); MENU = root; MENUS = MENUS + 1
+end
+function MenuValues() local o = {} for _, x in ipairs(MENU.items) do if x.value then o[#o+1] = x.value end end return table.concat(o, ",") end
+function MenuTitle() return MENU.items[1].title end
+function MenuPick(v) for _, x in ipairs(MENU.items) do if x.value == v then x.set(v) return end end error("no " .. v) end
+function MenuChecked() for _, x in ipairs(MENU.items) do if x.value and x.is(x.value) then return x.value end end end
+function MiniIcon(test)
+  for _, b in ipairs(NS.Mini.icons) do if b:IsShown() and b.entry and test(b.entry) then return b end end
+end
+function Click(b, alt) STATE.alt = alt or false; b.__scripts.OnMouseDown(b, "LeftButton"); b.__scripts.OnMouseUp(b, "LeftButton"); STATE.alt = false end
+"""
+FOOD_ICON = 'MiniIcon(function(r) return r.e.food end)'
+def POISON_ICON(hand): return f'MiniIcon(function(r) return r.e.item and r.slot == {hand} and NS.Weapons.KindOf(r.e.item) == "poison" end)'
+def STONE_ICON(hand): return f'MiniIcon(function(r) return r.e.item and r.slot == {hand} and NS.Weapons.KindOf(r.e.item) ~= "poison" end)'
+
+
+def run_picker():
+    g = active(PICKER_BAGS, 'NgcFarmBuffCharDB.stealthFirst = false; NgcFarmBuffCharDB.offItem = 2871')
+    g.run(MENU_CAPTURE + 'NS.Mini.SetOn(true); NS.UpdateWarning()')
+    check('picker: food icon clickable without Alt', g.ev(FOOD_ICON + '.__click') is True and g.ev(FOOD_ICON + '.pick') is True)
+    g.run(f'Click({FOOD_ICON})')
+    check('picker: food menu opens', g.ev('MENUS') == 1 and g.ev('MenuTitle()') == 'Buff food', g.ev('MENUS'))
+    check('picker: only buff food in the bags (no poisons, stones, recovery food), None first',
+          g.ev('MenuValues()') == '0,8364,4457', g.ev('MenuValues()'))
+    check('picker: current choice checked', g.ev('MenuChecked()') == 8364)
+    check('picker: label icon, name, count', '|Ticon4457:16|t Item4457  (3)' in g.ev('MENU.items[4].text'), g.ev('MENU.items[4].text'))
+    g.run('MenuPick(4457)')
+    check('picker: food saved as item id', g.ev('NgcFarmBuffCharDB.food') == 4457)
+    check('picker: reminder updated at once', g.ev(FOOD_ICON + '.entry.e.food') == 4457)
+    check('picker: choosing used nothing', g.ev('NgcFarmBuffButton.__attrs.type') is None
+          and g.ev('NgcFarmBuffFoodButton.__attrs.type') is None and g.ev(NOTHING_SECURE) is True)
+    # Poisons: per hand, only poisons.
+    g.run(f'Click({POISON_ICON(16)})')
+    check('picker: main hand poison menu', g.ev('MenuTitle()') == 'Main hand poison' and g.ev('MenuValues()') == '0,8926,8984',
+          (g.ev('MenuTitle()'), g.ev('MenuValues()')))
+    g.run('MenuPick(8984)')
+    check('picker: main hand poison saved, off hand kept', g.ev('NgcFarmBuffCharDB.mainPoison') == 8984
+          and g.ev('NgcFarmBuffCharDB.offPoison') == 8984 and g.ev(POISON_ICON(16) + '.entry.e.item') == 8984)
+    g.run(f'Click({POISON_ICON(17)})')
+    check('picker: off hand poison menu', g.ev('MenuTitle()') == 'Off hand poison' and g.ev('MenuValues()') == '0,8926,8984')
+    g.run('MenuPick(8926)')
+    check('picker: off hand poison saved, main hand kept', g.ev('NgcFarmBuffCharDB.offPoison') == 8926
+          and g.ev('NgcFarmBuffCharDB.mainPoison') == 8984)
+    # Stones: per hand, fitting the weapon (daggers: no weightstone), no poisons or food.
+    g.run(f'Click({STONE_ICON(17)})')
+    check('picker: off hand stone menu, no weightstone on a dagger', g.ev('MenuTitle()').startswith('Off hand item')
+          and g.ev('MenuValues()') == '0,2871,20744', g.ev('MenuValues()'))
+    g.run('WEAPONS[16] = 1003; NgcFarmBuffCharDB.mainItem = 20744; FireEvent("PLAYER_EQUIPMENT_CHANGED"); NS.UpdateWarning()')
+    g.run(f'Click({STONE_ICON(16)})')
+    check('picker: mace in main hand -> weightstone, not sharpening stone', g.ev('MenuValues()') == '0,3241,20744', g.ev('MenuValues()'))
+    g.run('WEAPONS[16] = 1001; NgcFarmBuffCharDB.mainItem = 2871; NS.UpdateWarning()')
+    g.run(f'Click({STONE_ICON(17)}); MenuPick(0)')
+    check('picker: None clears the hand item', g.ev('NgcFarmBuffCharDB.offItem') is None
+          and g.ev(STONE_ICON(17)) is None and g.ev('NgcFarmBuffCharDB.mainItem') == 2871)
+    # Alt or a drag never opens the menu.
+    n = g.ev('MENUS')
+    g.run(f'Click({FOOD_ICON}, true)')
+    g.run('NgcFarmBuffMini.__left = 300; NgcFarmBuffMini.__top = 500')
+    g.run(f'local b = {FOOD_ICON}; STATE.alt = true; b.__scripts.OnMouseDown(b, "LeftButton"); b.__scripts.OnDragStart(b); '
+          'b.__scripts.OnDragStop(b); STATE.alt = false; b.__scripts.OnMouseUp(b, "LeftButton")')
+    check('picker: Alt click / drag moves, no menu', g.ev('MENUS') == n)
+    # Spells have nothing to choose: clicks go through.
+    g.run('NS.Mini.Update({ { e = { spell = 1459 }, unit = "player" } })')
+    check('picker: spell icon has no menu, clicks pass', g.ev('NS.Mini.icons[1].pick') is False and g.ev('NS.Mini.icons[1].__click') is False)
+    g.run('Click(NS.Mini.icons[1])')
+    check('picker: spell click opens nothing', g.ev('MENUS') == n)
+    g.run('NS.UpdateWarning()')
+
+    # Not in bags: shown as such, never replaced by another item; the key passes it over.
+    g.run('ITEMS[4457] = 0; NS.UpdateWarning()')
+    check('short: food kept, not swapped', g.ev('NgcFarmBuffCharDB.food') == 4457)
+    check('short: icon says not in bags', g.ev(FOOD_ICON + '.entry.short') is True)
+    g.run(f'local b = {FOOD_ICON}; b.__scripts.OnEnter(b)')
+    tip = g.ev('table.concat(GameTooltip.lines, "|")')
+    check('short: tooltip', 'Not in bags' in tip and 'Item4457' in tip and 'Click: choose buff food' in tip, tip)
+    check('short: comes after what the key does', g.ev('NS.Planner.Lacking()[#NS.Planner.Lacking()].short') is True)
+    g.run(f'Click({FOOD_ICON})')
+    check('short: menu marks the missing choice', 'not in bags' in g.ev('MENU.items[#MENU.items].title'))
+    g.run('ITEMS[8984] = 0; NS.UpdateWarning()')
+    check('short: main hand poison not in bags shown, not swapped',
+          g.ev(POISON_ICON(16) + '.entry.short') is True and g.ev(POISON_ICON(16) + '.entry.e.item') == 8984
+          and g.ev('NgcFarmBuffCharDB.mainPoison') == 8984)
+    g.run(f'Click({POISON_ICON(16)})')
+    check('short: poison menu lists only poisons in the bags', g.ev('MenuValues()') == '0,8926', g.ev('MenuValues()'))
+    r = g.press()
+    check('short: key swaps nothing in (no other food, no other poison on the main hand)',
+          not r.startswith('item:item:8364') and r != 'weapon:item:8926@16', r)
+    # Survives /reload.
+    g2 = reload(g, OLD_OFF + ROGUE + PICKER_BAGS + 'ITEMS[4457] = 0; ITEMS[8984] = 0')
+    check('picker: choices survive /reload', g2.ev('NgcFarmBuffCharDB.food') == 4457 and g2.ev('NgcFarmBuffCharDB.mainPoison') == 8984
+          and g2.ev('NgcFarmBuffCharDB.offPoison') == 8926 and g2.ev('NgcFarmBuffCharDB.offItem') is None)
+
+    # The text reminder's icon: clickable for an item, Alt hands it to the drag.
+    g = active(PICKER_BAGS, 'NgcFarmBuffCharDB.stealthFirst = false')
+    g.run(MENU_CAPTURE + 'NS.UpdateWarning()')
+    check('warning icon: food first, clickable', g.ev('NS.warningIcon.entry.e.food') == 8364 and g.ev('NS.warningIcon.__mouse') is True)
+    g.run('NS.warningIcon.__scripts.OnMouseUp(NS.warningIcon, "LeftButton")')
+    check('warning icon: opens the food menu', g.ev('MENUS') == 1 and g.ev('MenuValues()') == '0,8364,4457')
+    g.run('STATE.alt = true; FireEvent("MODIFIER_STATE_CHANGED", "LALT", 1)')
+    check('warning icon: Alt -> drag, no menu', g.ev('NS.warningIcon.__mouse') is False)
+    g.run('STATE.alt = false; FireEvent("MODIFIER_STATE_CHANGED", "LALT", 0); ITEMS[8364] = 0; NS.UpdateWarning()')
+    texts = g.ev('(function() for _, r in ipairs(rawget(NgcFarmBuffWarning, "__regions") or {}) do local t = rawget(r, "__text") if t then return t end end end)()')
+    check('warning: first line is what the key does', texts is not None and 'Item8926' in texts, texts)
+    check('warning: food not in bags is not the first line while the key has work', 'not in bags' not in (texts or ''), texts)
+    g.run('NgcFarmBuffCharDB.mainPoison = nil; NgcFarmBuffCharDB.offPoison = nil; NgcFarmBuffCharDB.mainItem = nil; NS.UpdateWarning()')
+    texts = g.ev('(function() for _, r in ipairs(rawget(NgcFarmBuffWarning, "__regions") or {}) do local t = rawget(r, "__text") if t then return t end end end)()')
+    check('warning: only the missing food left -> "not in bags" line, icon still opens the menu',
+          texts == 'Well Fed (Item8364) - not in bags' and g.ev('NS.warningIcon.__mouse') is True, texts)
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party, run_mini_radio):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party, run_mini_radio, run_picker):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

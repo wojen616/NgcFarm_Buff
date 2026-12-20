@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0 (2026-12-20)
+- Reminder icons of items are clickable (mini icons and the text line's icon): a click opens a menu to choose the item. Buff food -> only buff foods in the bags (Well Fed per the item tooltip); poison -> only poisons, per hand (main / off hand separately); weapon item -> only stones / weightstones / oils that fit the weapon in that hand. Each entry shows icon, name and count; "None" clears the choice. Spells, imbues and watched auras have no menu (clicks pass through as before); recovery food is never in the reminder (picked automatically).
+- The choice is saved in the same per-character setting as Options > Items (food, mainPoison / offPoison, mainItem / offItem), the reminder updates at once and it survives /reload. The menu only chooses: nothing is used or cast by a click. Alt + click / drag still moves.
+- A chosen item that is due but not in the bags is shown as "not in bags" (grey icon, red border, tooltip), after what the key does; it is never replaced by another item, and the key passes it over.
+
 ## 1.9.0 (2026-12-13)
 - Mini mode "All missing buffs" / "Single buff (next to cast)" are radio buttons: a click selects that option, clicking the selected one keeps it, exactly one is always selected (set at once on click, not only on the next refresh). Same saved value (NgcFarmBuffDB.mini.show) and default (all); the icons switch at once.
 

@@ -379,11 +379,7 @@ Tip(miniReset, "Reset place", { "Mini icons back to their default place above th
 
 local ITEM_X = 150
 
-local function ItemLabel(id)
-	local count = C_Item.GetItemCount(id)
-	return format("|T%s:16|t %s  (%d)%s", C_Item.GetItemIconByID(id) or "", C_Item.GetItemNameByID(id) or id, count,
-		count == 0 and "  |cffff6040none|r" or "")
-end
+local ItemLabel = ns.Picker.Label   -- same label as the reminder's item picker
 
 -- A row with a menu button: none, or one item from the bags. list(): ids; keeps the current pick
 -- listed even when it is not in the bags.

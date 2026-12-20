@@ -80,3 +80,15 @@ function ns.FoodDue(minLeft)
 	if ok then return end
 	return food, left
 end
+
+-- The chosen buff food when Well Fed is due but the food is not in the bags (1.10.0): the reminder
+-- shows it as "not in bags" and nothing takes its place; the key passes it over. Also returns the
+-- seconds left, nil when missing.
+function ns.FoodShort(minLeft)
+	local food = ns.db.food
+	if not food or C_Item.GetItemCount(food) > 0 then return end
+	if ns.Stealth.EatingAura() then return end
+	local ok, left = ns.WellFedOk(minLeft)
+	if ok then return end
+	return food, left
+end
