@@ -205,7 +205,7 @@ Tip(groupFrom, "Group buffs", {
 local STEALTH_TIP = {
 	"Not stealthed: the first press casts Stealth, the next applies the poison, item or buff.",
 	"Food: the press starts eating; while eating, a press casts only Stealth.",
-	{ "Out of combat, through the NgcFarm_Buff key.", 0.7 },
+	{ "Out of combat, through the NgcFarm Buff key.", 0.7 },
 	{ "A buff meal is protected until Well Fed is on, a recovery meal until full health or its end; then presses go on.", 0.7, more = true },
 	{ "Already stealthed: never cast again. On cooldown: the press waits (chat says when). No usable Stealth: actions go ahead without it.", 0.7, more = true },
 	{ "If Stealth ends a meal, it is skipped during meals until /reload. /ngcbuff diag shows what it sees.", 0.7, more = true },
@@ -528,7 +528,7 @@ skipFood:SetPoint("TOPLEFT", separate, "BOTTOMLEFT", 0, -2)
 
 -- Authorship of the code this window was built from.
 local credits = Label(generalPage, "NgcFarm_Buff contains code from ForeverBuff by FeuerRabe (MIT License) and from the "
-	.. "local ForeverBuff_ngcified extension. See LICENSE in the addon folder.", "GameFontDisableSmall")
+	.. "ForeverBuff_ngcified extension. See LICENSE in the addon folder.", "GameFontDisableSmall")
 credits:SetPoint("BOTTOMLEFT", 140, 18)
 credits:SetPoint("RIGHT", -20, 0)
 credits:SetJustifyH("LEFT")

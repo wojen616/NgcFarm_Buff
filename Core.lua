@@ -125,9 +125,9 @@ end
 function ns.SetThreshold(sec)
 	ns.db.minLeft = sec
 	if sec > 0 then
-		ns.Print(string.format("Buffs count as stale below %ds. The warning names them, the keybind renews them.", sec))
+		ns.Print(string.format("Buffs count as stale below %ds. The reminder names them, the key renews them.", sec))
 	else
-		ns.Print("Renewing off. Only buffs that are missing outright are cast and warned about.")
+		ns.Print("Renewing off. Only missing buffs are cast and shown in the reminder.")
 	end
 	ns.UpdateWarning()
 	ns.RefreshOptions()
@@ -200,7 +200,7 @@ local function CmdAdd(arg)
 	local id = tonumber(arg)
 	if not id then ns.Print("Usage: /ngcbuff add <spellID>") return end
 	if not (IsPlayerSpell(id) or IsSpellKnown(id)) then
-		ns.Print("You do not know spell " .. id .. ". For a buff from an item or a place, /ngcbuff watch " .. id .. " has the warning name it.")
+		ns.Print("You do not know spell " .. id .. ". For a buff from an item or a place, /ngcbuff watch " .. id .. " shows it in the reminder.")
 		return
 	end
 	for _, existing in ipairs(ns.db.custom) do
@@ -255,7 +255,7 @@ local function CmdWatch(arg)
 	if not name then ns.Print("No aura with id " .. id .. ".") return end
 	ns.db.watch[#ns.db.watch + 1] = id
 	ns.UpdateWarning()
-	ns.Print("Watching " .. name .. ": the warning names it when it is missing, the keybind cannot apply it.")
+	ns.Print("Watching " .. name .. ": the reminder shows it when it is missing; the key cannot apply it.")
 end
 
 local HELP = {
@@ -267,10 +267,10 @@ local HELP = {
 	"/ngcbuff remove <id>    drop a custom spell, or toggle a built-in buff",
 	"/ngcbuff watch <id>     warn about a buff from an item or place, again to stop",
 	"/ngcbuff rebuff <s>     renew below <s> seconds, 0 = only missing",
-	"/ngcbuff warn on | off  show or hide the warning",
-	"/ngcbuff mini [on | off | all | next | <16-64> | reset]  mini icons instead of the warning",
+	"/ngcbuff warn on | off  show or hide the reminder",
+	"/ngcbuff mini [on | off | all | next | <16-64> | reset]  mini icons instead of the reminder",
 	"/ngcbuff stealth on | off  Stealth before poisons, after starting to eat",
-	"/ngcbuff reach on | off    hide warnings for unreachable party members",
+	"/ngcbuff reach on | off    hide reminders for unreachable party members",
 	"/ngcbuff food [on | off | shift | ctrl | alt | none]  recovery food",
 	"/ngcbuff weapons [forget]  weapon items and poisons per hand",
 	"/ngcbuff diag           what it sees now",
@@ -307,10 +307,10 @@ local function Cmd(input)
 		local sec = tonumber(arg)
 		if arg == "off" then
 			ns.db.remind = false
-			ns.Print("Warning off. Renewing still follows /ngcbuff rebuff.")
+			ns.Print("Reminder off. Renewing still follows /ngcbuff rebuff.")
 		elseif arg == "on" or arg == "" then
 			ns.db.remind = true
-			ns.Print("Warning on.")
+			ns.Print("Reminder on.")
 		elseif sec and sec >= 0 then
 			ns.SetThreshold(sec)
 		else
@@ -325,7 +325,7 @@ local function Cmd(input)
 			local on = (arg == "") and not M.On() or arg == "on"
 			M.SetOn(on)
 			ns.Print(on and "Mini icons on: Alt + drag moves them, Alt + drag on the corner resizes."
-				or "Mini icons off: the warning is back.")
+				or "Mini icons off: the reminder is back.")
 		elseif arg == "all" or arg == "next" then
 			M.SetShow(arg)
 			ns.Print(arg == "next" and "Mini icons: only the next buff to cast." or "Mini icons: all missing buffs.")

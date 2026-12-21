@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1 (2026-12-21)
+- Clearer texts: the addon list shows *NgcFarm Buff* (like the other modules), the module page title is
+  *BUFF*; chat messages and `/ngcbuff` help say "reminder", the name used in the options, instead of
+  "warning"; shorter TOC note. No behaviour changes (`/ngcbuff warn` stays).
+
 ## 1.10.0 (2026-12-20)
 - Reminder icons of items are clickable (mini icons and the text line's icon): a click opens a menu to choose the item. Buff food -> only buff foods in the bags (Well Fed per the item tooltip); poison -> only poisons, per hand (main / off hand separately); weapon item -> only stones / weightstones / oils that fit the weapon in that hand. Each entry shows icon, name and count; "None" clears the choice. Spells, imbues and watched auras have no menu (clicks pass through as before); recovery food is never in the reminder (picked automatically).
 - The choice is saved in the same per-character setting as Options > Items (food, mainPoison / offPoison, mainItem / offItem), the reminder updates at once and it survives /reload. The menu only chooses: nothing is used or cast by a click. Alt + click / drag still moves.

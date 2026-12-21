@@ -128,7 +128,7 @@ local function Lacking(e, below, group)
 				return true, unit, left
 			elseif below > 0 and left == nil and not notedSecretTimers and e.key then
 				notedSecretTimers = true
-				ns.Print("This client keeps buff timers secret, so the warning can only report buffs that are missing outright.")
+				ns.Print("This client keeps buff timers secret, so the reminder can only show buffs that are missing outright.")
 			end
 		end
 	end
