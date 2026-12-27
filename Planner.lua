@@ -157,7 +157,7 @@ function P.Lacking()
 	for _, id in ipairs(db.watch) do
 		local name = C_Spell.GetSpellName(id)
 		if name then
-			local e = { spell = id, auras = { id }, auraNames = { name }, target = "self" }
+			local e = { spell = id, auras = { id }, auraNames = { name }, target = "self", watched = true }
 			Note(buffs, e, Lacking(e, below, group))
 		end
 	end

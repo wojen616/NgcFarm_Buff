@@ -314,8 +314,14 @@ iconHit:SetScript("OnEnter", function(self)
 	GameTooltip:Show()
 end)
 iconHit:SetScript("OnLeave", GameTooltip_Hide)
+local iconCd = ns.Cooldown.Create(frame, icon)
+ns.warningCooldown = iconCd   -- read by the tests
+function ns.RefreshWarningCooldown()
+	ns.Cooldown.Apply(iconCd, iconHit.entry)
+end
 local function SetIconEntry(r)
 	iconHit.entry = r
+	ns.RefreshWarningCooldown()
 	RefreshIconMouse()
 end
 

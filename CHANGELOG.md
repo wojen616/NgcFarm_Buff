@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.11.0 (2026-12-27)
+- The icons of missing buffs (mini icons and the text line's icon) show a cooldown sweep: the cooldown of the spell or item, or the global cooldown. When both run, the one that ends later; countdown numbers (the game's own setting) only on a real cooldown. Not on watched auras, samples and chosen items that are not in the bags.
+
 ## 1.10.1 (2026-12-21)
 - Clearer texts: the addon list shows *NgcFarm Buff* (like the other modules), the module page title is
   *BUFF*; chat messages and `/ngcbuff` help say "reminder", the name used in the options, instead of

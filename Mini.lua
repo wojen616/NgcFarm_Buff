@@ -3,7 +3,8 @@ local ADDON, ns = ...
 --
 -- No detection of its own: Warning.lua hands over the list it would show (Planner.Lacking, with
 -- the same rules for combat, rest areas, mounts and taxis), or nil when nothing is to be shown.
--- Red border = missing, amber border with the time left = running out.
+-- Red border = missing, amber border with the time left = running out. The sweep on an icon is its
+-- cooldown or the global cooldown (Cooldown.lua).
 --
 -- Plain frames, nothing secure: a click never casts or uses anything. Clicks go through to the
 -- world unless Alt is held, the options window is open or Blizzard's Edit Mode is on, or the icon
@@ -155,7 +156,12 @@ local function IconAt(i)
 	b.border:SetAllPoints()
 	b.tex = b:CreateTexture(nil, "ARTWORK")
 	b.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	b.timer = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	b.cd = ns.Cooldown.Create(b, b.tex)
+	-- The time left stays readable above the sweep.
+	local top = CreateFrame("Frame", nil, b)
+	top:SetAllPoints()
+	top:SetFrameLevel(b.cd:GetFrameLevel() + 1)
+	b.timer = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	b.timer:SetPoint("BOTTOM", b, "BOTTOM", 0, 2)
 	b:RegisterForDrag("LeftButton")
 	b:SetScript("OnMouseDown", function(self) self.dragged = false end)
@@ -205,6 +211,7 @@ local function Layout(size)
 			b.border:SetColorTexture(c[1], c[2], c[3], 1)
 			b.timer:SetText(r.left and ns.FormatLeft(r.left) or "")
 			b.entry, b.sample = r, r.sample and true or false
+			ns.Cooldown.Apply(b.cd, r)
 			b.pick = ns.Picker.SpecFor(r) and true or false
 			Mouse(b)
 			b:Show()
@@ -217,6 +224,13 @@ local function Layout(size)
 	local rows = math.max(1, math.ceil(n / PER_ROW))
 	frame:SetSize(cols * size + (cols - 1) * GAP, rows * size + (rows - 1) * GAP)
 	Mini.cols = cols
+end
+
+function Mini.RefreshCooldowns()
+	if not frame:IsShown() then return end
+	for i, r in ipairs(shown) do
+		if icons[i] then ns.Cooldown.Apply(icons[i].cd, r) end
+	end
 end
 
 -------------------------------------------------------------------------------

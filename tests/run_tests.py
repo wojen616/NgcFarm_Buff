@@ -785,8 +785,53 @@ def run_picker():
           texts == 'Well Fed (Item8364) - not in bags' and g.ev('NS.warningIcon.__mouse') is True, texts)
 
 
+
+def run_cooldown():
+    g = session(MINI_SETUP).login()
+    g.run('''MOCK_METHODS.SetCooldown = function(s, a, b) s.__cd = a .. "+" .. b end
+MOCK_METHODS.Clear = function(s) s.__cd = "" end
+MOCK_METHODS.SetHideCountdownNumbers = function(s, v) s.__nonum = v end
+MYCD, GCD, ITEMCD = nil, nil, nil
+C_Spell.GetSpellCooldown = function(id)
+  local own = id ~= 61304 and MYCD
+  local d = own or GCD
+  if d then return { isActive = true, isOnGCD = not own, startTime = NOW, duration = d } end
+  return { isActive = false, isOnGCD = false, startTime = 0, duration = 0 }
+end
+C_Item.GetItemCooldown = function() if ITEMCD then return NOW, ITEMCD, 1 end return 0, 0, 1 end
+NS.UpdateWarning()''')
+    w, b = 'NS.warningCooldown', 'NS.Mini.icons[1].cd'
+    check('cooldown: none when ready', g.ev(w + '.__cd') == '')
+    g.run('GCD = 1.5; FireEvent("SPELL_UPDATE_COOLDOWN")')
+    check('cooldown: text icon shows the global cooldown, no numbers', g.ev(w + '.__cd') == '100+1.5' and g.ev(w + '.__nonum') is True, g.ev(w + '.__cd'))
+    g.run('GCD = nil; NS.Mini.SetOn(true); GCD = 1.5; FireEvent("SPELL_UPDATE_COOLDOWN")')
+    check('cooldown: mini icon shows the global cooldown', g.ev(b + '.__cd') == '100+1.5' and g.ev(b + '.__nonum') is True)
+    check('cooldown: the sweep never takes the mouse', g.ev(b + '.__mouse') is False and g.ev(w + '.__mouse') is False)
+    g.run('MYCD = 10; FireEvent("SPELL_UPDATE_COOLDOWN")')
+    check('cooldown: own cooldown wins when longer, with numbers', g.ev(b + '.__cd') == '100+10' and g.ev(b + '.__nonum') is False)
+    g.run('MYCD = 1; NS.UpdateWarning()')
+    check('cooldown: the later end wins', g.ev(b + '.__cd') == '100+1.5')
+    g.run('MYCD, GCD = nil, nil; FireEvent("SPELL_UPDATE_COOLDOWN")')
+    check('cooldown: cleared when ready', g.ev(b + '.__cd') == '')
+    g.run('ITEMCD = 60; NS.Mini.Update({ { e = { item = 8926 }, slot = 16 }, { e = { food = 8364 }, short = true },'
+          ' { e = { spell = 467, watched = true }, unit = "player" }, { e = { spell = 467 }, sample = true } })')
+    check('cooldown: item cooldown', g.ev(b + '.__cd') == '100+60')
+    g.run('GCD = 1.5; FireEvent("BAG_UPDATE_COOLDOWN")')
+    check('cooldown: none on not-in-bags, watched, sample',
+          all(g.ev(f'NS.Mini.icons[{i}].cd.__cd') == '' for i in (2, 3, 4)))
+    # A Dense Sharpening Stone chosen for the main hand, through the real list.
+    g.run('GCD, ITEMCD = 1.5, nil; ITEMS[12404] = 5; NgcFarmBuffCharDB.mainItem = 12404; NS.UpdateWarning()')
+    stone = """(function() for _, b in ipairs(NS.Mini.icons) do
+      if b:IsShown() and b.entry.e.item == 12404 then return b.cd.__cd end end return "no icon" end)()"""
+    check('cooldown: sharpening stone, global cooldown', g.ev(stone) == '100+1.5', g.ev(stone))
+    g.run('ITEMCD = 3; FireEvent("BAG_UPDATE_COOLDOWN")')
+    check('cooldown: sharpening stone, its own cooldown', g.ev(stone) == '100+3', g.ev(stone))
+    g.run('GCD = 0.5; NOW = 200; C_Spell.GetSpellCooldown = function() return { isActive = true, startTime = 100, duration = 10 } end; ITEMCD = nil; FireEvent("SPELL_UPDATE_COOLDOWN")')
+    check('cooldown: an ended one is not shown', g.ev(b + '.__cd') == '')
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party, run_mini_radio, run_picker):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party, run_mini_radio, run_picker, run_cooldown):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run
