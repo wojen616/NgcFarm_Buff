@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.11.1 — Tooltips (2026-12-30)
+- Shorter Stealth instructions, current and next buff targets, and Shift details that collapse on release.
+
 ## 1.11.0 (2026-12-27)
 - The icons of missing buffs (mini icons and the text line's icon) show a cooldown sweep: the cooldown of the spell or item, or the global cooldown. When both run, the one that ends later; countdown numbers (the game's own setting) only on a real cooldown. Not on watched auras, samples and chosen items that are not in the bags.
 

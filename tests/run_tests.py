@@ -830,8 +830,27 @@ NS.UpdateWarning()''')
     check('cooldown: an ended one is not shown', g.ev(b + '.__cd') == '')
 
 
+def run_tooltip():
+    g = session(MINI_SETUP).login()
+    g.run('''
+        function GameTooltip:SetOwner(o) self.owner = o end
+        function GameTooltip:IsOwned(o) return self.owner == o end
+        for _, f in ipairs(ALL_FRAMES) do
+            local label = rawget(f, "label")
+            if type(label) == "table" and (rawget(label, "__text") or ""):find("Stealth before", 1, true) then
+                f.__scripts.OnEnter(f)
+                break
+            end
+        end
+    ''')
+    for held in (False, True, False):
+        g.run(f'STATE.shift = {str(held).lower()}; FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT")')
+        lines = g.ev('table.concat(GameTooltip.lines, "|")')
+        check('Stealth tooltip follows Shift', ('Hold Shift for details' in lines) != held and ('/ngcbuff diag' in lines) == held, lines)
+
+
 def main():
-    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party, run_mini_radio, run_picker, run_cooldown):
+    for fn in (run_startup, run_food_key, run_planner, run_buffs, run_settings, run_module_and_ui, run_slash, run_mini, run_mini_single, run_icons_only_removed, run_party, run_mini_radio, run_picker, run_cooldown, run_tooltip):
         try:
             fn()
         except Exception as e:  # a Lua error ends that group, the others still run

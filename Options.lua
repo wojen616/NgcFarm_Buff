@@ -61,19 +61,18 @@ local function Label(parent, text, template)
 end
 
 -- A line is text (white) or { text, grey }; { text, grey, more = true } is a detail, shown while
--- Shift is held (1.3: otherwise one grey "Shift: details" line). Shift redraws the open tooltip.
-local SHIFT_HINT = "Shift: details"
+-- Shift is held (1.3: otherwise one grey "Hold Shift for details" line). Shift redraws the open tooltip.
+local SHIFT_HINT = "Hold Shift for details"
 local lastTip
 local function Tip(region, titleText, lines)
 	local function show(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(titleText)
-		local shift, hidden = IsShiftKeyDown and IsShiftKeyDown() or false, false
+		local shift, hasDetails = IsShiftKeyDown and IsShiftKeyDown() or false, false
 		for _, line in ipairs(type(lines) == "function" and lines() or lines) do
 			if type(line) == "table" then
-				if line.more and not shift then
-					hidden = true
-				else
+				if line.more then hasDetails = true end
+				if shift or not line.more then
 					local c = line[2] or 1
 					GameTooltip:AddLine(line[1], c, c, c, true)
 				end
@@ -81,8 +80,8 @@ local function Tip(region, titleText, lines)
 				GameTooltip:AddLine(line, 1, 1, 1, true)
 			end
 		end
-		if hidden then GameTooltip:AddLine(SHIFT_HINT, 0.6, 0.6, 0.6) end
-		lastTip = hidden and { self, show } or nil
+		if hasDetails and not shift then GameTooltip:AddLine(SHIFT_HINT, 0.6, 0.6, 0.6) end
+		lastTip = hasDetails and { self, show } or nil
 		GameTooltip:Show()
 	end
 	region:SetScript("OnEnter", show)
@@ -203,9 +202,9 @@ Tip(groupFrom, "Group buffs", {
 })
 
 local STEALTH_TIP = {
-	"Not stealthed: the first press casts Stealth, the next applies the poison, item or buff.",
-	"Food: the press starts eating; while eating, a press casts only Stealth.",
-	{ "Out of combat, through the NgcFarm Buff key.", 0.7 },
+	"Buffs, poisons and items: press once for Stealth, again to apply.",
+	"Food: start eating, then press again for Stealth.",
+	{ "Use the NgcFarm Buff key out of combat.", 0.7 },
 	{ "A buff meal is protected until Well Fed is on, a recovery meal until full health or its end; then presses go on.", 0.7, more = true },
 	{ "Already stealthed: never cast again. On cooldown: the press waits (chat says when). No usable Stealth: actions go ahead without it.", 0.7, more = true },
 	{ "If Stealth ends a meal, it is skipped during meals until /reload. /ngcbuff diag shows what it sees.", 0.7, more = true },
@@ -594,14 +593,18 @@ end
 -- A buff that can go on party members cycles group <-> mana users; "only yourself" is its party
 -- tick. Others cycle through every target, as before.
 local PARTY_ORDER = { "any", "mana" }
-local function CycleTarget(e)
+local function NextTarget(e)
 	local order = e.partyCapable and PARTY_ORDER or TARGET_ORDER
 	local current = e.partyCapable and e.groupTarget or e.target
 	local nextTarget = order[1]
 	for i, t in ipairs(order) do
 		if t == current then nextTarget = order[i % #order + 1] break end
 	end
-	ns.db.target[e.key] = nextTarget
+	return nextTarget
+end
+
+local function CycleTarget(e)
+	ns.db.target[e.key] = NextTarget(e)
 	ns.Rebuild()
 end
 
@@ -676,10 +679,15 @@ local function GetRow(i)
 		local e = row.data and row.data.entry
 		if not e then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine("Click to change the target")
-		GameTooltip:AddLine(e.partyCapable and "Group or mana users. Only yourself: tick \"Only on self\"."
-			or "Group, mana users, self, or a hand (weapon buffs)", 0.7, 0.7, 0.7)
-		GameTooltip:AddLine("Source: " .. SOURCE[e.source], 0.7, 0.7, 0.7)
+		local onlySelf = e.partyCapable and not e.party
+		GameTooltip:SetText("Target: " .. (onlySelf and "self" or TARGET_LABEL[e.target] or e.target))
+		if onlySelf then
+			GameTooltip:AddLine('Uncheck "Only on self" to change targets.', 1, 1, 1, true)
+		else
+			GameTooltip:AddLine("Click to switch to " .. TARGET_LABEL[NextTarget(e)] .. ".", 1, 1, 1, true)
+			if e.partyCapable then GameTooltip:AddLine('For yourself only, check "Only on self".', .7, .7, .7, true) end
+		end
+		GameTooltip:AddLine("Source: " .. SOURCE[e.source], .7, .7, .7, true)
 		GameTooltip:Show()
 	end)
 	row.target:SetScript("OnLeave", GameTooltip_Hide)
